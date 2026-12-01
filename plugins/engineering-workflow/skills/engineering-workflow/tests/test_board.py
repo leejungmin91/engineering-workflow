@@ -649,6 +649,50 @@ class BoardTests(Case):
         board.publish(self.path)
         self.assertNotIn("Second", (self.home / "index.html").read_text(encoding="utf-8"))
 
+    def test_overview_lists_candidate_apps_under_the_projects(self):
+        self.save([task("a")])
+        self.home.mkdir(parents=True)
+        (self.home / "ideas" / "한글 폴더").mkdir(parents=True)
+        (self.home / "ideas" / "한글 폴더" / "index.html").write_text("x", encoding="utf-8")
+        (self.root.parent / "secret.html").write_text("x", encoding="utf-8")
+        (self.home / "ideas" / "link.html").symlink_to(self.root.parent / "secret.html")
+        (self.home / "candidates.json").write_text(json.dumps([
+            {"title": "Pixel <b>game", "note": "ten drafts", "status": "Reviewing", "page": "ideas/한글 폴더/index.html"},
+            {"title": "Outside", "page": "../secret.html"},
+            {"title": "Web", "page": "javascript:alert(1)"},
+            {"title": "Linked", "page": "ideas/link.html"},
+            {"title": "Nul", "page": "bad\u0000.html"},
+            {"title": "Half\ud800", "note": "odd\udfff\u0007note", "page": "ideas/\ud800.html"},
+            {"title": "Missing", "page": "ideas/none.html"},
+            {"title": 3}, "text", {"note": "no title"}]), encoding="utf-8")
+        board.publish(self.path)
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertLess(listing.index("Demo"), listing.index("Candidate apps"))
+        self.assertIn("<a href=\"ideas/%ED%95%9C%EA%B8%80%20%ED%8F%B4%EB%8D%94/index.html\"><b>Pixel &lt;b&gt;game</b></a>", listing)
+        self.assertIn("ten drafts", listing)
+        self.assertIn("Reviewing", listing)
+        self.assertIn("<td><b>Outside</b></td>", listing)
+        self.assertIn("<td><b>Web</b></td>", listing)
+        self.assertIn("<td><b>Linked</b></td>", listing)
+        self.assertIn("<td><b>Nul</b></td>", listing)
+        self.assertIn("<td><b>Half</b></td>", listing)
+        self.assertIn("oddnote", listing)
+        self.assertIn("<td><b>Missing</b></td>", listing)
+        self.assertNotIn("secret.html", listing)
+        self.assertNotIn("javascript:", listing)
+        self.assertNotIn("no title", listing)
+        self.assertEqual(listing.count("<b>Demo</b>"), 1)
+
+    def test_overview_has_no_candidate_section_without_a_usable_file(self):
+        self.save([task("a")])
+        board.publish(self.path)
+        self.assertNotIn("id=\"candidates\"", (self.home / "index.html").read_text(encoding="utf-8"))
+        (self.home / "candidates.json").write_text("{broken", encoding="utf-8")
+        board.publish(self.path)
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("id=\"candidates\"", listing)
+        self.assertIn("Demo", listing)
+
     def test_overview_keeps_a_broken_board_as_an_error_row_on_top(self):
         self.save([task("a", "done"), task("b")])
         board.publish(self.path)

@@ -33,7 +33,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "registry": "Registry: graph, judge, models, connection",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry: graph, judge, models, connection",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -46,7 +46,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "registry": "등록부: 그래프, 판단, 모델, 연결",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부: 그래프, 판단, 모델, 연결",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -993,7 +993,46 @@ def drafts_content(root, folder, lang, name):
         return page(f"{name} drafts", f"<p class=\"quiet\">{html.escape(str(problem)[:300] or type(problem).__name__)}</p>", 0, lang)
 
 
-def overview(entries, lang, refresh=5, registry=False):
+CANDIDATES = "candidates.json"
+CANDIDATE_ROWS = 50
+
+
+def candidate_text(value, limit):
+    kept = "".join(char for char in value if char.isprintable() or char == " ")
+    return kept.encode("utf-8", "replace").decode("utf-8").strip()[:limit]
+
+
+def candidate_rows(folder):
+    try:
+        listed = json.loads((Path(folder) / CANDIDATES).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return []
+    base = Path(os.path.realpath(folder))
+    rows = []
+    for item in listed if isinstance(listed, list) else []:
+        if len(rows) >= CANDIDATE_ROWS:
+            break
+        if not isinstance(item, dict) or not all(isinstance(item.get(key, ""), str) for key in ("title", "note", "status", "page")):
+            continue
+        title, link = candidate_text(item.get("title", ""), 120), item.get("page", "").strip()
+        if not title:
+            continue
+        href = ""
+        parts = link.split("/")
+        if (link and link == candidate_text(link, 1000) and "\\" not in link
+                and all(part and part not in (".", "..") for part in parts)):
+            try:
+                target = Path(os.path.realpath(base.joinpath(*parts)))
+                if target.is_file() and base in target.parents:
+                    href = "/".join(urllib.parse.quote(part, safe="") for part in parts)
+            except (OSError, ValueError):
+                href = ""
+        rows.append({"title": title, "note": candidate_text(item.get("note", ""), 300),
+                     "status": candidate_text(item.get("status", ""), 40), "href": href})
+    return rows
+
+
+def overview(entries, lang, refresh=5, registry=False, candidates=()):
     words = LABELS[lang]
     esc = html.escape
 
@@ -1028,8 +1067,20 @@ def overview(entries, lang, refresh=5, registry=False):
         table = (f"<div class=\"card\" style=\"padding:0\"><table><thead><tr>{head}</tr></thead>"
                  f"<tbody>{''.join(rows)}</tbody></table></div>")
     link = f"<a class=\"chip\" href=\"registry.html\">{esc(words['registry'])}</a>" if registry else ""
+    ideas = ""
+    if candidates:
+        lines = []
+        for item in candidates:
+            name = f"<b>{esc(item['title'])}</b>"
+            if item["href"]:
+                name = f"<a href=\"{esc(item['href'])}\">{name}</a>"
+            mark = f"<span class=\"chip warn\">{esc(item['status'])}</span>" if item["status"] else ""
+            lines.append(f"<tr><td>{name}</td><td>{mark}</td><td class=\"sub\">{esc(item['note'])}</td></tr>")
+        ideas = (f"<section id=\"candidates\"><h2>{esc(words['candidates'])}"
+                 f"<span class=\"meta\">{esc(words['candidatesNote'])}</span></h2>"
+                 f"<div class=\"card\" style=\"padding:0\"><table><tbody>{''.join(lines)}</tbody></table></div></section>")
     body = (f"<header><h1>{esc(words['all'])}</h1>{link}<span class=\"spacer\"></span>"
-            f"<span class=\"meta\">{esc(words['order'])}</span></header>{table}")
+            f"<span class=\"meta\">{esc(words['order'])}</span></header>{table}{ideas}")
     return page(words["all"], body, refresh, lang)
 
 
@@ -1112,6 +1163,8 @@ def publish(board_path, root=None, out=None):
     write(folder / f"{name}.json", json.dumps(entry, ensure_ascii=False))
     entries = []
     for listed in sorted(folder.glob("*.json")):
+        if listed.name == CANDIDATES:
+            continue
         try:
             entry = json.loads(listed.read_text(encoding="utf-8"))
             texts = all(isinstance(entry[key], str) for key in ("title", "root", "board", "page", "stamp"))
@@ -1149,7 +1202,8 @@ def publish(board_path, root=None, out=None):
             entries.append(entry)
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             continue
-    write(folder / "index.html", overview(entries, board["lang"], registry=(folder / "registry.html").is_file()))
+    write(folder / "index.html", overview(entries, board["lang"], registry=(folder / "registry.html").is_file(),
+                                         candidates=candidate_rows(folder)))
     return folder / f"{name}.html"
 
 

@@ -63,6 +63,8 @@ python3 scripts/board.py render /absolute/path/to/.harness/board.json --open
 
 The page goes to `~/.cache/engineering-workflow/boards/`, outside the repository, so it is never committed. `index.html` in the same folder lists every board rendered on this machine with its progress and open decisions. Boards whose file is gone drop off the list. The page reloads itself every five seconds and loads nothing from the network. `--out <file>` writes one page elsewhere and skips the overview.
 
+Ideas that have no project yet go in `candidates.json` in the same folder: a list of `{"title", "note", "status", "page"}`. The overview shows them in a "Candidate apps" section under the projects. `page` is a path inside the boards folder (for example a mirrored plan page) and becomes a link only when that file exists there.
+
 What the page shows, top first:
 
 - The title with what needs the user: the number of decisions and of blocked tasks, or a "nothing blocked" chip. Beside it, how long ago the board file changed; it turns amber after a day.
