@@ -683,6 +683,35 @@ class BoardTests(Case):
         self.assertNotIn("no title", listing)
         self.assertEqual(listing.count("<b>Demo</b>"), 1)
 
+    def test_overview_moves_later_boards_into_their_own_section_below_the_projects(self):
+        self.save([task("a")])
+        board.publish(self.path)
+        self.assertNotIn("id=\"later\"", (self.home / "index.html").read_text(encoding="utf-8"))
+        other = self.root.parent / "other"
+        (other / ".harness").mkdir(parents=True)
+        second = other / ".harness" / "board.json"
+        second.write_text(json.dumps({"title": "Paused", "later": True, "tasks": [task("x")],
+                                      "decisions": [{"ask": "Pick?"}]}), encoding="utf-8")
+        board.publish(second)
+        (self.home / "candidates.json").write_text(json.dumps([{"title": "Idea"}]), encoding="utf-8")
+        board.publish(self.path)
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertLess(listing.index("<b>Demo</b>"), listing.index("id=\"later\""))
+        self.assertLess(listing.index("id=\"later\""), listing.index("<b>Paused</b>"))
+        self.assertLess(listing.index("<b>Paused</b>"), listing.index("id=\"candidates\""))
+        self.assertEqual(listing.count("<b>Paused</b>"), 1)
+        second.write_text(json.dumps({"title": "Paused", "tasks": [task("x")]}), encoding="utf-8")
+        os.utime(second, (time.time() + 5, time.time() + 5))
+        board.publish(self.path)
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("id=\"later\"", listing)
+        self.assertIn("<b>Paused</b>", listing)
+
+    def test_later_must_be_true_or_false(self):
+        self.save([task("a")], later="yes")
+        with self.assertRaises(ValueError):
+            board.load(self.path)
+
     def test_overview_has_no_candidate_section_without_a_usable_file(self):
         self.save([task("a")])
         board.publish(self.path)

@@ -65,6 +65,8 @@ The page goes to `~/.cache/engineering-workflow/boards/`, outside the repository
 
 Ideas that have no project yet go in `candidates.json` in the same folder: a list of `{"title", "note", "status", "page"}`. The overview shows them in a "Candidate apps" section under the projects. `page` is a path inside the boards folder (for example a mirrored plan page) and becomes a link only when that file exists there.
 
+A project that is on hold sets `"later": true` at the top of its board file. The overview then lists it in a "Later" section between the projects and the candidate apps instead of in the main table; removing the key moves it back.
+
 What the page shows, top first:
 
 - The title with what needs the user: the number of decisions and of blocked tasks, or a "nothing blocked" chip. Beside it, how long ago the board file changed; it turns amber after a day.

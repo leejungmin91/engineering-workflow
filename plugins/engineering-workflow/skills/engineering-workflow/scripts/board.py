@@ -33,7 +33,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry: graph, judge, models, connection",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "later": "Later", "laterNote": "On hold. Remove \"later\" from the board to move it back up.", "registry": "Registry: graph, judge, models, connection",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -46,7 +46,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부: 그래프, 판단, 모델, 연결",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "later": "추후 진행", "laterNote": "잠시 멈춘 프로젝트예요. 보드에서 \"later\"를 지우면 위로 올라가요.", "registry": "등록부: 그래프, 판단, 모델, 연결",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -253,9 +253,12 @@ def load(path):
     merge = raw.get("working_decisions", True)
     if not isinstance(merge, bool):
         raise ValueError("working_decisions must be true or false")
+    later = raw.get("later", False)
+    if not isinstance(later, bool):
+        raise ValueError("later must be true or false")
     return {"title": text(raw.get("title", "Work board"), "title"),
             "lang": lang if isinstance(lang, str) and lang in LABELS else "en",
-            "tasks": tasks, "decisions": decisions, "working_decisions": merge}
+            "tasks": tasks, "decisions": decisions, "working_decisions": merge, "later": later}
 
 
 def sources(value):
@@ -1040,7 +1043,7 @@ def overview(entries, lang, refresh=5, registry=False, candidates=()):
         return (not entry.get("error"), -(entry["decisions"] + entry.get("blocked", 0)), -entry["doing"],
                 entry["title"].casefold())
 
-    rows = []
+    rows, parked = [], []
     for entry in sorted(entries, key=order):
         tally = {status: 0 for status in STATUSES}
         tally.update({key: value for key, value in entry.get("tally", {}).items() if key in tally})
@@ -1053,19 +1056,23 @@ def overview(entries, lang, refresh=5, registry=False, candidates=()):
         if isinstance(entry.get("error"), str) and entry["error"]:
             marks = [f"<span class=\"chip bad\" title=\"{esc(entry['error'])}\">{MARKS['blocked']} {esc(words['broken'])}</span>"
                      f"<div class=\"meta\">{esc(entry['error'])}</div>"]
-        rows.append(f"<tr><td><a href=\"{esc(entry['page'])}\"><b>{esc(entry['title'])}</b></a>"
+        (parked if entry.get("later") is True else rows).append(f"<tr><td><a href=\"{esc(entry['page'])}\"><b>{esc(entry['title'])}</b></a>"
                     f"<div class=\"meta\">{esc(entry['root'])}</div></td><td>{''.join(marks)}</td>"
                     f"<td>{entry['percent']}% · {entry['done']} {esc(words['of'])} {entry['total']}"
                     f"{bar(tally, entry['total'], entry['percent'], words)}</td>"
                     f"<td class=\"opt sub\">{esc(entry.get('focus', ''))}</td>"
                     f"<td>{fresh(entry.get('at', 0), words)}</td></tr>")
-    if not rows:
-        table = f"<p class=\"quiet\">{esc(words['empty'])}</p>"
-    else:
-        head = "".join(f"<th{cls}>{esc(words[key])}</th>" for key, cls in (
-            ("project", ""), ("signal", ""), ("progress", ""), ("focus", " class=\"opt\""), ("updated", "")))
-        table = (f"<div class=\"card\" style=\"padding:0\"><table><thead><tr>{head}</tr></thead>"
-                 f"<tbody>{''.join(rows)}</tbody></table></div>")
+    head = "".join(f"<th{cls}>{esc(words[key])}</th>" for key, cls in (
+        ("project", ""), ("signal", ""), ("progress", ""), ("focus", " class=\"opt\""), ("updated", "")))
+
+    def grid(lines):
+        return (f"<div class=\"card\" style=\"padding:0\"><table><thead><tr>{head}</tr></thead>"
+                f"<tbody>{''.join(lines)}</tbody></table></div>")
+
+    table = grid(rows) if rows else f"<p class=\"quiet\">{esc(words['empty'])}</p>"
+    if parked:
+        table += (f"<section id=\"later\"><h2>{esc(words['later'])} {len(parked)}"
+                  f"<span class=\"meta\">{esc(words['laterNote'])}</span></h2>{grid(parked)}</section>")
     link = f"<a class=\"chip\" href=\"registry.html\">{esc(words['registry'])}</a>" if registry else ""
     ideas = ""
     if candidates:
@@ -1118,7 +1125,7 @@ def summary(board, root, board_path, name, stamp, at):
     return {"title": board["title"], "root": str(root), "board": str(board_path), "page": f"{name}.html",
             "percent": percent, "done": tally["done"], "total": total, "doing": tally["doing"],
             "decisions": len(board["decisions"]), "blocked": tally["blocked"], "tally": tally, "focus": now,
-            "stamp": stamp, "at": at, "lang": board["lang"]}
+            "stamp": stamp, "at": at, "lang": board["lang"], "later": board.get("later", False)}
 
 
 def draw(board_path, root, folder, back=None):
@@ -1174,7 +1181,7 @@ def publish(board_path, root=None, out=None):
             other = Path(entry["board"])
             config = Path(entry["root"]) / DRAFTS
             newest = max([other.stat().st_mtime] + ([config.stat().st_mtime] if config.is_file() else []))
-            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry
+            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry
                      or "error" in entry or ("drafts" in entry) != config.is_file())
             if listed.stem != name and stale and slug(entry["root"]) == listed.stem:
                 try:
@@ -1195,8 +1202,9 @@ def publish(board_path, root=None, out=None):
             entry.setdefault("blocked", 0)
             entry.setdefault("at", 0)
             entry.setdefault("focus", "")
+            entry.setdefault("later", False)
             tally = entry.get("tally", {})
-            if not (type(entry["blocked"]) is int and type(entry["at"]) is int and isinstance(entry["focus"], str)
+            if not (type(entry["later"]) is bool and type(entry["blocked"]) is int and type(entry["at"]) is int and isinstance(entry["focus"], str)
                     and isinstance(tally, dict) and all(type(value) is int and value >= 0 for value in tally.values())):
                 continue
             entries.append(entry)
