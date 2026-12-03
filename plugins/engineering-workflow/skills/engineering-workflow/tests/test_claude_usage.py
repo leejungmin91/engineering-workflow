@@ -55,6 +55,16 @@ class ClaudeUsageTests(unittest.TestCase):
             "age_minutes": 10}])
         self.assertIsNone(result["account_note"])
 
+    def test_names_the_signed_in_account_without_the_mail_domain(self):
+        (self.root / ".claude.json").write_text(json.dumps({"oauthAccount": {
+            "accountUuid": OWNER, "emailAddress": "second.user@example.com", "planDisplayName": "Max"}}))
+        result = claude_usage.read_usage("", self.now)
+        self.assertEqual(result["account"], {"name": "second.user", "plan": "Max", "config_dir": str(self.root)})
+        self.assertNotIn("example.com", json.dumps(result))
+
+    def test_account_name_is_unknown_without_a_sign_in(self):
+        self.assertEqual(claude_usage.read_usage("", self.now)["account"]["name"], None)
+
     def test_other_account_cache_is_not_reported(self):
         self.config({"accountUuid": "someone-else", "fetchedAtMs": 1, "utilization": {"seven_day": {"utilization": 5}}})
         result = claude_usage.read_usage("", self.now)

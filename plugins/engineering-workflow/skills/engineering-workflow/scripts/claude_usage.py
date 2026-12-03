@@ -136,13 +136,22 @@ def account(now):
     return windows, None if windows else "cached usage has no windows"
 
 
+def signed_in():
+    data = load(config_file())
+    oauth = data.get("oauthAccount") if isinstance(data, dict) else None
+    email = oauth.get("emailAddress") if isinstance(oauth, dict) else None
+    return {"name": email.split("@")[0] if isinstance(email, str) and email else None,
+            "plan": oauth.get("planDisplayName") if isinstance(oauth, dict) else None,
+            "config_dir": str(config_root())}
+
+
 def read_usage(session, now=None):
     now = time.time() if now is None else now
     session = session if session and SESSION.fullmatch(session) else None
     ctx, model = context(session, now)
     windows, note = account(now)
-    return {"session": session, "model": model, "context": ctx, "account_windows": windows, "account_note": note,
-            "measured_at": stamp(now)}
+    return {"session": session, "model": model, "account": signed_in(), "context": ctx, "account_windows": windows,
+            "account_note": note, "measured_at": stamp(now)}
 
 
 def main():
