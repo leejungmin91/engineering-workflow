@@ -99,6 +99,17 @@ def human(entry):
             and not entry.get("isMeta") and not entry.get("isSidechain") and not entry.get("isCompactSummary"))
 
 
+def queued(entry):
+    attachment = entry.get("attachment") if isinstance(entry.get("attachment"), dict) else {}
+    origin = attachment.get("origin") if isinstance(attachment.get("origin"), dict) else {}
+    return (entry.get("type") == "attachment" and entry.get("entrypoint") == "cli"
+            and attachment.get("type") == "queued_command" and attachment.get("commandMode") == "prompt"
+            and origin.get("kind") == "human" and attachment.get("humanTurn") is True
+            and isinstance(attachment.get("prompt"), str)
+            and not attachment.get("isMeta") and not entry.get("isMeta")
+            and not entry.get("isSidechain") and not entry.get("isCompactSummary"))
+
+
 def tail(text):
     text = " ".join(text.split())
     return text if len(text) <= ASKED_CHARS else "…" + text[-(ASKED_CHARS - 1):]
@@ -121,6 +132,10 @@ def messages(path):
                     asked = text
             elif human(entry):
                 text = said(message.get("content"))
+                if text:
+                    yield {"at": str(entry.get("timestamp") or ""), "text": text, "asked": tail(asked)}
+            elif queued(entry):
+                text = said(entry["attachment"]["prompt"])
                 if text:
                     yield {"at": str(entry.get("timestamp") or ""), "text": text, "asked": tail(asked)}
 
