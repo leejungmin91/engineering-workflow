@@ -137,7 +137,8 @@ def messages(path):
             elif queued(entry):
                 text = said(entry["attachment"]["prompt"])
                 if text:
-                    yield {"at": str(entry.get("timestamp") or ""), "text": text, "asked": tail(asked)}
+                    yield {"at": str(entry.get("timestamp") or entry["attachment"].get("timestamp") or ""), "text": text,
+                           "asked": tail(asked)}
 
 
 def matches(quote, text):

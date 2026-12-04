@@ -17,7 +17,7 @@ Keep the version in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`
 
 - 변경: `relay.py`가 `queued_command` 첨부 항목도 사용자가 입력한 말로 읽는다. 조건은 진입점 `cli`, `commandMode`가 `prompt`, `origin.kind`가 human, `humanTurn`이 참, `isMeta`·보조 에이전트·요약이 아닐 것이다. 다른 세션이 보낸 메시지(`origin.kind` peer, `isMeta`)와 작업 알림(`commandMode` task-notification)은 같은 첨부 형식이지만 이 조건에서 걸러진다. 붙여 넣은 블록과 시스템 알림 제거는 그대로 적용한다.
 - 한계: 첨부 항목의 형식은 Claude Code 2026-12 기록에서 관찰한 것이다(이 세션 기록에서 사람 7건, 다른 세션 18건, 작업 알림 6건). 형식이 바뀌면 이런 말은 다시 확인되지 않는다(허용이 아니라 거절 쪽으로 실패한다).
-- 검증: `tests/test_relay.py` 15개 통과. 새 조건 12가지를 하나씩 빼면 새 테스트가 실패하는 것을 확인했다. 실제 기록에서 응답 중에 입력한 말 두 건이 확인되고, 다른 세션 메시지와 작업 알림 문구는 `find`에 나오지 않는 것을 확인했다.
+- 검증: `tests/test_relay.py` 16개 통과. 새 조건 12가지를 하나씩 빼면 새 테스트가 실패하는 것을 확인했다. 실제 기록에서 응답 중에 입력한 말 두 건이 확인되고, 다른 세션 메시지와 작업 알림 문구는 `find`에 나오지 않는 것을 확인했다.
 
 ## 0.6.50 — 2026-12-03
 
