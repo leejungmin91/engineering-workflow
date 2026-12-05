@@ -450,6 +450,64 @@ class BoardTests(Case):
         with self.assertRaises(ValueError):
             board.load(self.path)
 
+    def test_an_older_copy_does_not_overwrite_an_overview_from_a_newer_format(self):
+        self.save([task("a")])
+        self.page()
+        index = self.home / "index.html"
+        self.assertIn(f'<meta name="harness-overview" content="{board.OVERVIEW_FORMAT}">', index.read_text(encoding="utf-8"))
+        newer = f'<!doctype html><html><head><meta charset="utf-8"><meta name="harness-overview" content="{board.OVERVIEW_FORMAT + 1}"></head></html>'
+        index.write_text(newer, encoding="utf-8")
+        self.page()
+        self.assertEqual(index.read_text(encoding="utf-8"), newer)
+        index.write_text(newer.replace(str(board.OVERVIEW_FORMAT + 1), "1"), encoding="utf-8")
+        self.page()
+        self.assertIn(f'content="{board.OVERVIEW_FORMAT}"', index.read_text(encoding="utf-8"))
+        self.assertNotEqual(index.read_text(encoding="utf-8"), newer.replace(str(board.OVERVIEW_FORMAT + 1), "1"))
+
+    def test_the_same_picture_in_two_places_is_stored_once_and_not_read_again(self):
+        pictures = self.root / "docs"
+        pictures.mkdir(parents=True)
+        (pictures / "a.png").write_bytes(b"same picture")
+        (pictures / "copy of a.png").write_bytes(b"same picture")
+        (pictures / "b.png").write_bytes(b"other picture")
+        self.save([task("a")], decisions=[{"ask": "Pick", "default": "a",
+                                           "images": ["docs/a.png", "docs/copy of a.png", "docs/b.png"]}])
+        content = self.page()
+        stored = sorted(path.read_bytes() for path in (self.home / "assets").iterdir())
+        self.assertEqual(stored, [b"other picture", b"same picture"])
+        self.assertEqual(content.count('class="thumb"'), 3)
+        self.assertNotIn(str(self.root), (self.home / ".assets-names.json").read_text(encoding="utf-8"))
+        board._names.clear()
+        day_ago = time.time() - 2 * 86400
+        for path in (self.home / "assets").iterdir():
+            os.utime(path, (day_ago, day_ago))
+        with mock.patch.object(board, "copy_inside", side_effect=AssertionError("read again")):
+            self.assertEqual(self.page().count('class="thumb"'), 3)
+        self.assertTrue(all(time.time() - path.stat().st_mtime < 3600 for path in (self.home / "assets").iterdir()))
+
+    def test_old_copies_no_page_uses_are_removed_once_a_day(self):
+        pictures = self.root / "docs"
+        pictures.mkdir(parents=True)
+        (pictures / "a.png").write_bytes(b"kept")
+        self.save([task("a")], decisions=[{"ask": "Pick", "default": "a", "images": ["docs/a.png"]}])
+        self.page()
+        place = self.home / "assets"
+        used = next(place.iterdir())
+        old, young = place / "0123456789abcdef.png", self.home / "drafts-assets" / "fedcba9876543210.png"
+        young.parent.mkdir()
+        for path in (old, young):
+            path.write_bytes(b"unused")
+        day_ago = time.time() - 2 * 86400
+        os.utime(old, (day_ago, day_ago))
+        os.utime(used, (day_ago, day_ago))
+        self.assertEqual(board.prune(self.home), 0)
+        (self.home / board.PRUNED).unlink()
+        self.assertEqual(board.prune(self.home), 1)
+        self.assertFalse(old.exists())
+        self.assertTrue(used.exists())
+        self.assertTrue(young.exists())
+        self.assertEqual(board.prune(self.home), 0)
+
     def test_pictures_come_from_folders_and_the_documents_a_decision_points_to(self):
         gallery = self.root / "docs" / "gallery" / "31_ground"
         gallery.mkdir(parents=True)

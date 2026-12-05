@@ -48,9 +48,8 @@ class OfflineTests(unittest.TestCase):
                 mock.patch.object(graph, "connect", return_value=mock.Mock()):
             return hook.answer(event(prompt))
 
-    def test_a_long_sync_runs_on_in_its_own_process_after_the_hook_answers(self):
+    def test_the_hook_answers_without_waiting_for_the_sync_it_starts(self):
         child = mock.Mock()
-        child.wait.side_effect = subprocess.TimeoutExpired("sync", hook.SYNC_WAIT)
         with mock.patch.dict(os.environ, {"HARNESS_REGISTRY_HOOK_SYNC": "1"}), \
                 mock.patch.object(hook.subprocess, "Popen", return_value=child) as popen, \
                 mock.patch.object(registry, "refresh") as refresh:
@@ -61,9 +60,19 @@ class OfflineTests(unittest.TestCase):
         self.assertEqual(command[-2:], ["sync", "--from-hook"])
         self.assertTrue(command[1].endswith("registry.py"))
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
-        self.assertLessEqual(child.wait.call_args.kwargs["timeout"], hook.SYNC_WAIT)
+        child.wait.assert_not_called()
+        child.communicate.assert_not_called()
         child.kill.assert_not_called()
         child.terminate.assert_not_called()
+
+    def test_the_sync_still_starts_when_the_lookup_fails_so_a_fresh_graph_can_recover(self):
+        with mock.patch.dict(os.environ, {"HARNESS_REGISTRY_HOOK_SYNC": "1"}), \
+                mock.patch.object(hook.subprocess, "Popen") as popen, \
+                mock.patch.object(hook, "candidates", side_effect=RuntimeError("no search index")), \
+                mock.patch.object(graph, "connect", return_value=mock.Mock()):
+            with self.assertRaises(RuntimeError):
+                hook.answer(event("검색 색인이 없는 새 그래프에서도 동기화는 시작된다"))
+        self.assertTrue(popen.called)
 
     def test_local_judge_keeps_strong_matches_and_at_most_three(self):
         scored = [row("skill:a", 9.0), row("skill:b", 7.0), row("skill:c", 6.0), row("rule:d", 4.0)]

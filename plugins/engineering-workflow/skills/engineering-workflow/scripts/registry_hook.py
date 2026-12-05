@@ -19,7 +19,6 @@ LIMIT = 3
 FETCH = 8
 OFFER = 6
 TALK_OFFER = 3
-SYNC_WAIT = 3.0
 MIN_SCORE = 5.0
 SHARE = 0.7
 KINDS = ("skill", "record", "rule", "talk")
@@ -135,18 +134,13 @@ def record(event):
         return
 
 
-def start_sync(seconds):
+def start_sync():
     command = [sys.executable, str(Path(__file__).resolve().parent / "registry.py"), "sync", "--from-hook"]
     try:
-        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True)
+        return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         return None
-    try:
-        child.wait(timeout=max(seconds, 0))
-    except subprocess.TimeoutExpired:
-        pass
-    return child
 
 
 def answer(event):
@@ -158,26 +152,28 @@ def answer(event):
     if not registry.config_path(None).is_file():
         return None
     started = time.monotonic()
-    store = graph.connect(os.environ.get("HARNESS_REGISTRY_SPACE", "N"))
-    store.timeout = 3
-    store.deadline = started + BUDGET
-    if os.environ.get("HARNESS_REGISTRY_HOOK_SYNC", "1") != "0":
-        start_sync(min(SYNC_WAIT, started + BUDGET - time.monotonic()))
-    cwd = event.get("cwd")
-    named, scored = candidates(store, prompt, os.environ.get("CLAUDE_PROJECT_DIR") or (cwd if isinstance(cwd, str) else None))
-    judge, how = os.environ.get("HARNESS_REGISTRY_JUDGE"), "local"
-    chosen = None
-    left = min(JUDGE_SECONDS, started + BUDGET - time.monotonic())
-    judged = None
-    if judge and (named or scored) and left > 0.3:
-        asked = time.monotonic()
-        try:
-            chosen, how = outside_judge(judge, prompt, named, scored, left), "outside"
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-            how = "local after judge failure"
-        judged = round(time.monotonic() - asked, 2)
-    if chosen is None:
-        chosen = local_judge(named, scored)
+    try:
+        store = graph.connect(os.environ.get("HARNESS_REGISTRY_SPACE", "N"))
+        store.timeout = 3
+        store.deadline = started + BUDGET
+        cwd = event.get("cwd")
+        named, scored = candidates(store, prompt, os.environ.get("CLAUDE_PROJECT_DIR") or (cwd if isinstance(cwd, str) else None))
+        judge, how = os.environ.get("HARNESS_REGISTRY_JUDGE"), "local"
+        chosen = None
+        left = min(JUDGE_SECONDS, started + BUDGET - time.monotonic())
+        judged = None
+        if judge and (named or scored) and left > 0.3:
+            asked = time.monotonic()
+            try:
+                chosen, how = outside_judge(judge, prompt, named, scored, left), "outside"
+            except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+                how = "local after judge failure"
+            judged = round(time.monotonic() - asked, 2)
+        if chosen is None:
+            chosen = local_judge(named, scored)
+    finally:
+        if os.environ.get("HARNESS_REGISTRY_HOOK_SYNC", "1") != "0":
+            start_sync()
     record({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "judge": how, "seconds": round(time.monotonic() - started, 2),
             "judge_seconds": judged, "offered": len(named) + len(scored), "top_score": scored[0]["score"] if scored else None,
             "top": scored[0]["id"] if scored else None,

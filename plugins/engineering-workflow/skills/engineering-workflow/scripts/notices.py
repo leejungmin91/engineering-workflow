@@ -95,6 +95,11 @@ def add(text, days, project, now):
         row["project"] = str(Path(project).expanduser().resolve())
     with locked():
         rows = [old for old in load_all() if isinstance(old.get("until"), (int, float)) and old["until"] >= now]
+        same = next((old for old in rows if old.get("text") == text and old.get("project") == row.get("project")), None)
+        if same:
+            same["until"] = max(same["until"], row["until"])
+            save_all(rows)
+            return same
         save_all(rows + [row])
     return row
 

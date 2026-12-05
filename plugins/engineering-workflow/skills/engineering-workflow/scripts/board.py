@@ -12,6 +12,11 @@ import sys
 import tempfile
 import time
 import urllib.parse
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 from datetime import datetime
 from pathlib import Path
 
@@ -70,6 +75,13 @@ SOURCES = 20
 EVIDENCE_SECONDS = 4.0
 RECORDS = 5
 STALE_HOURS = 24
+PRUNE_HOURS = 24
+OVERVIEW_FORMAT = 2
+FORMAT_MARK = re.compile(r'<meta name="harness-overview" content="(\d{1,6})">')
+PRUNED = ".pruned"
+ASSET_REF = re.compile(r"(?:drafts-assets|assets)/([0-9a-f]{16}\.[A-Za-z0-9]{1,5})")
+COPY_FOLDERS = ("assets", "drafts-assets")
+_names = {}
 STYLE = """
 :root{--page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--line:#e1e0d9;
 --ring:rgba(11,11,11,.10);--done:#008300;--doing:#2a78d6;--parked:#eda100;--blocked:#d03b3b;--todo:#e1e0d9;
@@ -479,11 +491,8 @@ def pictures(item, root, folder):
         if path in seen or not path.is_file() or info.st_size > PICTURE_BYTES or len(found) >= PICTURES:
             continue
         seen.add(path)
-        name = hashlib.sha256(f"{path}\n{info.st_mtime_ns}\n{info.st_size}".encode("utf-8")).hexdigest()[:16]
-        target = Path(folder) / "assets" / f"{name}{path.suffix.lower()}"
         try:
-            if not target.is_file():
-                copy_inside(path, base, target)
+            target = keep_copy(path, base, Path(folder) / "assets")
         except OSError:
             continue
         caption, section = caption_for(path, base, document)
@@ -535,11 +544,8 @@ def media(item, root, folder):
         if len(found) >= MEDIA_FILES or info.st_size > MEDIA_BYTES or total + info.st_size > MEDIA_TOTAL:
             skipped += 1
             continue
-        name = hashlib.sha256(f"{path}\n{info.st_mtime_ns}\n{info.st_size}".encode("utf-8")).hexdigest()[:16]
-        target = Path(folder) / "assets" / f"{name}{path.suffix.lower()}"
         try:
-            if not target.is_file():
-                copy_inside(path, base, target, min(MEDIA_BYTES, MEDIA_TOTAL - total))
+            target = keep_copy(path, base, Path(folder) / "assets", min(MEDIA_BYTES, MEDIA_TOTAL - total))
             size = target.stat().st_size
         except OSError:
             skipped += 1
@@ -592,6 +598,7 @@ def copy_inside(path, base, target, limit=PICTURE_BYTES):
             raise OSError("the picture changed while it was read")
         target.parent.mkdir(parents=True, exist_ok=True)
         spare = target.with_name(f"{target.name}.{os.getpid()}.tmp")
+        digest = hashlib.sha256()
         try:
             with os.fdopen(os.dup(handle), "rb") as source, open(spare, "wb") as sink:
                 copied = 0
@@ -599,6 +606,7 @@ def copy_inside(path, base, target, limit=PICTURE_BYTES):
                     copied += len(chunk)
                     if copied > limit:
                         raise OSError("the file grew past the limit while it was read")
+                    digest.update(chunk)
                     sink.write(chunk)
             spare.replace(target)
         finally:
@@ -607,6 +615,97 @@ def copy_inside(path, base, target, limit=PICTURE_BYTES):
         raise OSError("the picture left the project") from error
     finally:
         os.close(handle)
+    return digest.hexdigest()
+
+
+def names_file(place):
+    return place.parent / f".{place.name}-names.json"
+
+
+def copy_names(place):
+    key = str(place)
+    if key not in _names:
+        try:
+            loaded = json.loads(names_file(place).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            loaded = {}
+        _names[key] = {k: v for k, v in loaded.items() if isinstance(k, str) and isinstance(v, str)} \
+            if isinstance(loaded, dict) else {}
+    return _names[key]
+
+
+def save_names(place):
+    try:
+        write(names_file(place), json.dumps(copy_names(place), ensure_ascii=False))
+    except OSError:
+        pass
+
+
+def keep_copy(path, base, place, limit=PICTURE_BYTES):
+    info = path.stat()
+    key = hashlib.sha256(f"{path}\n{info.st_mtime_ns}\n{info.st_size}".encode("utf-8")).hexdigest()[:24]
+    names = copy_names(place)
+    known = names.get(key)
+    if known and ASSET_REF.fullmatch(f"assets/{known}") and (place / known).is_file():
+        os.utime(place / known)
+        return place / known
+    staging = place / f".incoming-{os.getpid()}-{time.monotonic_ns()}{path.suffix.lower()}"
+    try:
+        digest = copy_inside(path, base, staging, limit)
+        target = place / f"{digest[:16]}{path.suffix.lower()}"
+        if target.is_file():
+            os.utime(target)
+        else:
+            staging.replace(target)
+    finally:
+        staging.unlink(missing_ok=True)
+    names[key] = target.name
+    save_names(place)
+    return target
+
+
+def prune(folder, now=None):
+    now = time.time() if now is None else now
+    keep = PRUNE_HOURS * 3600
+    mark = folder / PRUNED
+    try:
+        if now - mark.stat().st_mtime < keep:
+            return 0
+    except OSError:
+        pass
+    used = set()
+    for page_path in folder.rglob("*.html"):
+        if any(part in COPY_FOLDERS for part in page_path.relative_to(folder).parts[:-1]):
+            continue
+        try:
+            used.update(ASSET_REF.findall(page_path.read_text(encoding="utf-8", errors="replace")))
+        except OSError:
+            return 0
+    removed = 0
+    for sub in COPY_FOLDERS:
+        place = folder / sub
+        try:
+            entries = list(os.scandir(place))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if entry.name in used or not entry.is_file(follow_symlinks=False) \
+                        or now - entry.stat(follow_symlinks=False).st_mtime < keep:
+                    continue
+                os.unlink(entry.path)
+                removed += 1
+            except OSError:
+                continue
+        names = copy_names(place)
+        for key in [k for k, v in names.items() if not (place / v).is_file()]:
+            del names[key]
+        save_names(place)
+    try:
+        write(mark, str(int(now)))
+    except OSError:
+        pass
+    return removed
 
 
 def waiting_text(body):
@@ -946,10 +1045,7 @@ def draft_block(root, folder, rel, opened, words):
             info = source.stat()
             if info.st_size > PICTURE_BYTES:
                 continue
-            digest = hashlib.sha256(f"{source}\n{info.st_mtime_ns}\n{info.st_size}".encode("utf-8")).hexdigest()[:16]
-            copied = folder / "drafts-assets" / f"{digest}{source.suffix.lower()}"
-            if not copied.is_file():
-                copy_inside(source, base, copied)
+            copied = keep_copy(source, base, folder / "drafts-assets")
         except OSError:
             continue
         cells.append(f"<figure><a href=\"drafts-assets/{copied.name}\" target=\"_blank\">"
@@ -1088,7 +1184,17 @@ def overview(entries, lang, refresh=5, registry=False, candidates=()):
                  f"<div class=\"card\" style=\"padding:0\"><table><tbody>{''.join(lines)}</tbody></table></div></section>")
     body = (f"<header><h1>{esc(words['all'])}</h1>{link}<span class=\"spacer\"></span>"
             f"<span class=\"meta\">{esc(words['order'])}</span></header>{table}{ideas}")
-    return page(words["all"], body, refresh, lang)
+    return page(words["all"], body, refresh, lang).replace(
+        "<meta charset=\"utf-8\">", f"<meta charset=\"utf-8\"><meta name=\"harness-overview\" content=\"{OVERVIEW_FORMAT}\">", 1)
+
+
+def newer_overview(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            found = FORMAT_MARK.search(handle.read(4096))
+    except OSError:
+        return False
+    return bool(found) and int(found.group(1)) > OVERVIEW_FORMAT
 
 
 def home():
@@ -1210,8 +1316,13 @@ def publish(board_path, root=None, out=None):
             entries.append(entry)
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             continue
-    write(folder / "index.html", overview(entries, board["lang"], registry=(folder / "registry.html").is_file(),
-                                         candidates=candidate_rows(folder)))
+    content = overview(entries, board["lang"], registry=(folder / "registry.html").is_file(), candidates=candidate_rows(folder))
+    with open(folder / ".overview.lock", "w") as guard:
+        if fcntl:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+        if not newer_overview(folder / "index.html"):
+            write(folder / "index.html", content)
+    prune(folder)
     return folder / f"{name}.html"
 
 

@@ -65,6 +65,8 @@ The page goes to `~/.cache/engineering-workflow/boards/`, outside the repository
 
 Ideas that have no project yet go in `candidates.json` in the same folder: a list of `{"title", "note", "status", "page"}`. The overview shows them in a "Candidate apps" section under the projects. `page` is a path inside the boards folder (for example a mirrored plan page) and becomes a link only when that file exists there.
 
+Copies in `assets/` and `drafts-assets/` are named by their contents, so one picture shown on several pages or under several names is stored once; `.assets-names.json` and `.drafts-assets-names.json` beside them remember which file (by a hash of its path, time and size) became which copy, so a file is read again only after it changes. Once a day the overview removes copies that no page in the board folder names and that are more than a day old. The overview carries `<meta name="harness-overview" content="N">`; a copy of the harness with a lower number leaves a newer overview alone, so a project's older harness copy cannot drop sections the newer one draws. Raise `OVERVIEW_FORMAT` in `board.py` when the overview gains something older copies do not draw.
+
 A project that is on hold sets `"later": true` at the top of its board file. The overview then lists it in a "Later" section between the projects and the candidate apps instead of in the main table; removing the key moves it back.
 
 What the page shows, top first:

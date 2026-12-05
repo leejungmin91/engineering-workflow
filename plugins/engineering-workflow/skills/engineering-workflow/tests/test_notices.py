@@ -45,6 +45,14 @@ class NoticesTests(unittest.TestCase):
         notices.add("new news", 1, None, NOW + 2 * 86400)
         self.assertEqual([row["text"] for row in notices.load_all()], ["new news"])
 
+    def test_the_same_notice_added_twice_is_kept_once_with_the_later_end(self):
+        first = notices.add("Unity checks play no sound", 7, None, NOW)
+        again = notices.add("Unity  checks play no sound", 14, None, NOW + 5)
+        self.assertEqual([row["id"] for row in notices.load_all()], [first["id"]])
+        self.assertEqual(again["until"], int(NOW + 5 + 14 * 86400))
+        notices.add("Unity checks play no sound", 7, str(self.root), NOW + 6)
+        self.assertEqual(len(notices.load_all()), 2)
+
     def test_project_notice_reaches_only_sessions_inside_it(self):
         project = self.root / "app"
         (project / "sub").mkdir(parents=True)

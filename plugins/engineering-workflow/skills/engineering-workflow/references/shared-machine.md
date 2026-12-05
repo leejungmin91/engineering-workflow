@@ -14,6 +14,7 @@ python3 scripts/notices.py remove <id>
 ```
 
 - A notice lasts `--days` (14 by default). `--project` shows it only to sessions working inside that folder.
+- Adding a notice whose text (and project) matches one still showing keeps the one notice and extends its end date, so sessions that saw it are not shown it again.
 - The `notices` hook adds unseen notices to the prompt, at most five at a time, labelled as information from other sessions and not the user's instructions. It remembers what each session has seen in `~/.cache/engineering-workflow/notices/seen/` (`HARNESS_NOTICES` moves the folder).
 - Write notices for facts about the machine. Product questions and requests still go to the user.
 
