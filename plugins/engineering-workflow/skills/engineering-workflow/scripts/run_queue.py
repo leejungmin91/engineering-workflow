@@ -32,7 +32,7 @@ Task {id}: {title}
 Read CLAUDE.md (or AGENTS.md), WORKING.md if it exists, and .harness/board.json first. Follow the project's rules.
 Do only this task. Write its done line, implement it, run the checks the change needs, and get the reviews the rules
 require. When it passes: set the task's status to "done" in .harness/board.json, write one work record with
-`record.py new "<title>" --task {id}` from the engineering-workflow skill, commit only this task's files by name,
+`record.py new "<title>" --task {id} --skills <skills used>` from the engineering-workflow skill, commit only this task's files by name,
 and push. If it cannot be finished, set the task to "blocked" with a note saying why, or add a decision for the
 user with the default in use, commit that, and stop. Do not start another task.
 Your last line must be either `DONE <commit hash>` or `STOPPED <reason>`."""

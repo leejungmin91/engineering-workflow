@@ -265,7 +265,8 @@ def record_facts(content, origin):
     task = f"task:{name}/{fields['task']}" if fields.get("task") else None
     if task:
         links.append(link(me, "FOR", task))
-    links.extend(link(me, "USED", reference(item, "skill")) for item in listed(fields.get("skills")))
+    links.extend(link(me, "USED", reference(item, "skill")) for item in listed(fields.get("skills"))
+                 if item.lower() != "none")
     links.extend(link(me, "RAN_ON", f"model:{item}") for item in listed(fields.get("model")))
     links.extend(link(me, "CONCERNS", reference(item, "skill")) for item in listed(fields.get("concerns")))
     reviewer, _, verdict = (fields.get("review") or "").partition(":")

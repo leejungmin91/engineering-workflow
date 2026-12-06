@@ -17,7 +17,7 @@ user with the default in use meanwhile.
 ## Work records
 
 When a board task is finished, write one record in `.harness/records/` in the same change with
-`python3 scripts/record.py new "<title>" --task <id>`. The title is the commit subject.
+`python3 scripts/record.py new "<title>" --task <id> --skills <skills used>`. The title is the commit subject.
 
 ## Commit and push
 

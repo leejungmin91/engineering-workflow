@@ -11,6 +11,8 @@ import registry_scan
 FIELDS = ("task", "skills", "model", "commits", "review", "concerns", "decisions", "keywords")
 BODY_LINES = 15
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+SKILLS_FROM = "2026-12-06"
+NO_SKILLS = "name the skills used with --skills (comma separated), or --skills none"
 
 
 def flat(value):
@@ -32,6 +34,8 @@ def new(args, body):
         return 2, "the date must look like 2026-11-19"
     if not body.strip():
         return 2, "the record needs a body: what was done, why, and what was dropped"
+    if not registry_scan.listed(args.skills):
+        return 2, NO_SKILLS
     folder = Path(args.root) / ".harness" / "records"
     key = f"{date}-{registry_scan.slug(title)[:60].strip('-')}"
     path = folder / f"{key}.md"
@@ -65,6 +69,8 @@ def problems(path):
             errors.append(f"{name} must be one line of text")
     if not DATE.match(path.stem):
         warnings.append("file name does not start with a date, so it has no place in time")
+    elif path.stem[:10] >= SKILLS_FROM and not registry_scan.listed(fields.get("skills")):
+        warnings.append("does not name the skills used")
     count = len([line for line in body.strip().splitlines() if line.strip()])
     if count > BODY_LINES:
         warnings.append(f"body has {count} lines; keep it under about {BODY_LINES}")

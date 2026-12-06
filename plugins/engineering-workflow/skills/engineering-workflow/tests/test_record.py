@@ -57,8 +57,9 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(self.run_tool("check")[:2], (0, "records ok\n"))
 
     def test_new_refuses_to_overwrite_or_write_nothing(self):
-        self.assertEqual(self.run_tool("new", "Same title", "--date", "2026-11-19", "--body", "first")[0], 0)
-        code, _, err = self.run_tool("new", "Same title", "--date", "2026-11-19", "--body", "second")
+        self.assertEqual(self.run_tool("new", "Same title", "--date", "2026-11-19", "--skills", "none",
+                                       "--body", "first")[0], 0)
+        code, _, err = self.run_tool("new", "Same title", "--date", "2026-11-19", "--skills", "none", "--body", "second")
         self.assertEqual(code, 1)
         self.assertIn("exists", err)
         self.assertIn("first", (self.folder() / "2026-11-19-same-title.md").read_text(encoding="utf-8"))
@@ -69,9 +70,32 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(len(list(self.folder().glob("*.md"))), 1)
 
     def test_new_uses_today_without_a_date(self):
-        code, out, _ = self.run_tool("new", "Today", "--body", "x")
+        code, out, _ = self.run_tool("new", "Today", "--skills", "none", "--body", "x")
         self.assertEqual(code, 0)
         self.assertRegex(Path(out.strip()).name, r"^\d{4}-\d{2}-\d{2}-today\.md$")
+
+    def test_new_needs_the_skills_used(self):
+        for extra in ([], ["--skills", "  "], ["--skills", " , "]):
+            code, _, err = self.run_tool("new", "Skills", "--date", "2026-12-06", "--body", "x", *extra)
+            self.assertEqual(code, 2)
+            self.assertIn("--skills", err)
+        self.assertFalse(self.folder().exists())
+        self.assertEqual(self.run_tool("new", "Skills", "--date", "2026-12-06", "--skills", "dev-disk",
+                                       "--body", "x")[0], 0)
+        code, out, _ = self.run_tool("new", "No skill", "--date", "2026-12-06", "--skills", "None", "--body", "x")
+        self.assertEqual(code, 0)
+        _, links = registry_scan.record_facts(Path(out.strip()).read_text(encoding="utf-8"), {"app": "app:shop"})
+        self.assertNotIn("USED", [link["type"] for link in links])
+
+    def test_check_warns_on_new_records_without_skills(self):
+        self.folder().mkdir(parents=True)
+        for stem, extra in (("2026-12-05-old", ""), ("2026-12-06-bare", ""), ("2026-12-06-commas", "skills: \",\"\n"), ("2026-12-07-named", "skills: dev-disk\n")):
+            (self.folder() / f"{stem}.md").write_text(f"---\nid: {stem}\ntitle: T\n{extra}---\n\nDone.\n",
+                                                     encoding="utf-8")
+        code, out, _ = self.run_tool("check")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ["2026-12-06-bare.md: warning: does not name the skills used",
+                                            "2026-12-06-commas.md: warning: does not name the skills used", "records ok"])
 
     def test_check_reports_each_kind_of_problem(self):
         self.folder().mkdir(parents=True)

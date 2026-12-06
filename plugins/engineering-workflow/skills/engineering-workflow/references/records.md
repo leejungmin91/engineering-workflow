@@ -34,13 +34,14 @@ Dropped: rounding in the display layer, because exports use the stored value.
 | `commits` | Earlier commits of the same task. The commit that adds the record does not need to be listed |
 | `keywords` | Extra search words |
 
-Only `id` and `title` are required. Keep the body under about fifteen lines. Write it in the language the project
+Only `id` and `title` are required in the file, but `record.py new` also needs `--skills`: the skills used, or `none`. Keep the body under about fifteen lines. Write it in the language the project
 is discussed in, because that is the language it will be searched in.
 
 ## Writing and checking
 
 ```bash
-python3 scripts/record.py new "Round refunds per line item" --task T2 --concerns skill:payments <<'TEXT'
+python3 scripts/record.py new "Round refunds per line item" --task T2 --skills engineering-workflow \
+  --concerns skill:payments <<'TEXT'
 Refund totals were off by one unit when an order mixed tax rates. Rounding moved from the order total to each line.
 Dropped: rounding in the display layer, because exports use the stored value.
 TEXT
@@ -49,7 +50,7 @@ python3 scripts/record.py check
 
 `new` writes `.harness/records/<date>-<title words>.md` in the current folder (or `--root`) and prints the path. It
 does not overwrite an existing record. `check` exits 1 when a record has no frontmatter, no title, no body, or an
-`id` that differs from its file name.
+`id` that differs from its file name. It warns when a record dated 2026-12-06 or later names no skills.
 
 ## Commit subject
 
