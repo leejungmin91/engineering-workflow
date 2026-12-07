@@ -11,6 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts/copy_check.py"
 SPEC = importlib.util.spec_from_file_location("copy_check", SCRIPT)
 copy_check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(copy_check)
+GUESS = "ending guess"
 
 
 class Case(unittest.TestCase):
@@ -22,6 +23,8 @@ class Case(unittest.TestCase):
         os.chdir(self.root)
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(os.chdir, self.before)
+        copy_check._analyzer[:] = [None]
+        self.addCleanup(copy_check._analyzer.clear)
 
     def sheet(self, **values):
         (self.root / ".harness" / "copy-style.json").write_text(json.dumps(values, ensure_ascii=False),
@@ -52,7 +55,101 @@ class LevelTest(unittest.TestCase):
                     "파일이 없다": "plain", "삭제한다": "plain", "오류이다": "plain", "판다": None,
                     "비밀번호가 다르다.": "plain", "저장하다": "plain", "사이다": None}
         for text, level in expected.items():
+            self.assertEqual(copy_check.guess_level(text), level, text)
+
+
+def has_kiwi():
+    try:
+        import kiwipiepy
+    except ImportError:
+        return False
+    return True
+
+
+@unittest.skipUnless(has_kiwi(), "kiwipiepy is not installed in this Python")
+class KiwiLevelTest(unittest.TestCase):
+    def setUp(self):
+        copy_check._analyzer.clear()
+        self.addCleanup(copy_check._analyzer.clear)
+
+    def test_endings_the_guess_misses(self):
+        expected = {"저장했습니다.": "hapsyo", "저장했어요!": "haeyo", "다시 시도해 주세요": "haeyo",
+                    "고마워": "plain", "같이 가자": "plain", "나중에 할게": "plain", "그게 아니라니까": "plain",
+                    "당신의 차례다": "plain", "나무 3개 획득": None, "권한이 필요": None, "설정": None,
+                    "저장하기": None, "OK": None, "얼음 갈래": None, "불 피해": None, "권한 안내": None, "자동 사용 켬": None,
+                    "{0}마리 남음": None, "새로운 사이다": None, "나 갈래": "plain",
+                    "어서 시작하자고요.": "haeyo", "그렇다니까요": "haeyo"}
+        for text, level in expected.items():
             self.assertEqual(copy_check.level(text), level, text)
+
+    def run_on(self, strings, sheet=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        source = Path(tmp.name) / "ko.json"
+        source.write_text(json.dumps(strings, ensure_ascii=False), encoding="utf-8")
+        args = ["--json", str(source)]
+        if sheet is not None:
+            (Path(tmp.name) / "style.json").write_text(json.dumps(sheet), encoding="utf-8")
+            args += ["--style", str(Path(tmp.name) / "style.json")]
+        out = io.StringIO()
+        out.buffer = io.BytesIO()
+        before = os.getcwd()
+        os.chdir(tmp.name)
+        try:
+            with contextlib.redirect_stdout(out):
+                code = copy_check.main(args)
+        finally:
+            os.chdir(before)
+        return code, [(item["key"], item["severity"]) for item in json.loads(out.buffer.getvalue().decode("utf-8"))]
+
+    def test_a_level_only_kiwi_reads_is_a_warning(self):
+        found = self.run_on({"a": "고마워", "b": "저장했다.", "c": "저장했어요."}, {"level": "haeyo"})
+        self.assertEqual(found, (1, [("a", "warning"), ("b", "error")]))
+
+    def test_a_kiwi_only_sentence_keeps_a_sure_mix_an_error(self):
+        self.assertEqual(self.run_on({"a": "저장했습니다. 삭제했어요. 고마워"}), (1, [("a", "error")]))
+
+    def test_sio_imperatives_are_hapsyo(self):
+        self.assertEqual(copy_check.level("확인하시오."), "hapsyo")
+        self.assertEqual(self.run_on({"a": "확인하시오.", "b": "다시 시도하십시오"}, {"level": "hapsyo"}), (0, []))
+
+    def test_the_majority_ignores_levels_only_kiwi_reads(self):
+        self.assertEqual(self.run_on({"a": "고마워", "b": "저장했어요.", "c": "삭제했어요."}), (0, []))
+
+    def test_off_switch(self):
+        os.environ["COPY_CHECK_KIWI"] = "0"
+        self.addCleanup(os.environ.pop, "COPY_CHECK_KIWI")
+        self.assertIsNone(copy_check.analyzer())
+        self.assertIsNone(copy_check.level("고마워"))
+
+
+class AiTellTest(Case):
+    def test_each_tell_warns_and_plain_copy_does_not(self):
+        tells = {"a": "도움이 되셨길 바라요.", "b": "좋은 질문이에요!", "c": "걱정 마세요, 저장했어요.",
+                 "d": "지금부터 기능을 알아볼게요.", "e": "단순한 메모가 아니라 기록이에요.",
+                 "f": "버튼을 통해 저장해요.", "g": "결론적으로 빨라졌어요.", "h": "저장 — 완료",
+                 "i": "저장했어요! 확인해 보세요!", "j": "저장했어요 \U0001F389", "k": "다양한 기능을 손쉽게 써요."}
+        plain = {"p1": "저장했어요.", "p2": "다시 시도해 주세요.", "p3": "사진 3장을 올렸어요!", "p4": "다양한 색",
+                 "p5": "지금부터 30분 동안 공유해요.", "p6": "장애물을 넘어 이동해요."}
+        code, found = self.rules(self.copy({**tells, **plain}))
+        self.assertEqual(code, 0)
+        self.assertEqual(found, [(key, "ai-tell", "warning") for key in tells])
+
+    def test_haeyo_tells_only_for_a_haeyo_sheet(self):
+        strings = {"a": "예약하시겠어요?", "b": "저장이 완료되었어요.", "c": "어디로 가시나요?", "d": "잠시 여쭤볼게요."}
+        self.sheet(level="haeyo")
+        self.assertEqual(self.rules(self.copy(strings))[1], [(key, "ai-tell", "warning") for key in strings])
+        self.sheet(level="hapsyo")
+        self.assertEqual([item for item in self.rules(self.copy(strings))[1] if item[1] == "ai-tell"], [])
+
+    def test_sheet_can_raise_or_turn_off_the_rule(self):
+        name = self.copy({"a": "걱정 마세요."})
+        self.sheet(ai_tells="error")
+        self.assertEqual(self.rules(name), (1, [("a", "ai-tell", "error")]))
+        self.sheet(ai_tells="allow")
+        self.assertEqual(self.rules(name), (0, []))
+        self.sheet(ai_tells="loud")
+        self.assertEqual(self.run_check(name)[0], 2)
 
 
 class CheckTest(Case):
@@ -66,7 +163,7 @@ class CheckTest(Case):
     def test_clean_copy_passes(self):
         self.sheet(level="haeyo")
         code, out, _ = self.run_check(self.copy({"a": "저장했어요.", "b": "다시 시도해 주세요.", "c": "설정"}))
-        self.assertEqual((code, out), (0, "0 errors, 0 warnings\n"))
+        self.assertEqual((code, out), (0, f"0 errors, 0 warnings; speech level read by {GUESS}\n"))
 
     def test_without_a_sheet_the_minority_is_reported(self):
         name = self.copy({"a": "저장했어요.", "b": "삭제했어요.", "c": "실패했습니다."})
@@ -183,7 +280,7 @@ class CheckTest(Case):
         code, out, _ = self.run_check(self.copy({"b": "실패했습니다."}))
         self.assertEqual(code, 1)
         self.assertIn("ko.json:b: error: speech-level: '실패했습니다.' ends in 합니다 style, the sheet says 해요", out)
-        self.assertTrue(out.endswith("1 errors, 0 warnings\n"))
+        self.assertTrue(out.endswith(f"1 errors, 0 warnings; speech level read by {GUESS}\n"))
 
     def test_setup_problems_exit_two(self):
         name = self.copy({"a": "저장했어요"})

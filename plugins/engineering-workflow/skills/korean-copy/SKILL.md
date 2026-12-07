@@ -1,8 +1,8 @@
 ---
 name: korean-copy
-description: "Use when writing, translating, or reviewing Korean text that users will read: app screens, buttons, errors, notifications, store listings, release notes. Keeps one speech level, the app's own terms, and earlier corrections, with a script that fails on mixed speech levels, avoided words, common misspellings, and broken placeholders. 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 해요체, 합니다체."
+description: "Use when writing, translating, or reviewing Korean text that users will read: app screens, buttons, errors, notifications, store listings, release notes. Keeps one speech level, the app's own terms, and earlier corrections, with a script that fails on mixed speech levels, avoided words, common misspellings, and broken placeholders and warns on common AI tells; then compares the copy with how well-known apps word the same moment. 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 해요체, 합니다체, 어색한 문구, AI 같은 문구, AI 티, 다른 앱 문구."
 metadata:
-  keywords: 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 현지화, Korean copy, localization, speech level, style sheet
+  keywords: 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 현지화, AI 티, 어색함, UX 라이팅, Korean copy, localization, speech level, style sheet, AI tells
 ---
 
 # Korean copy
@@ -29,7 +29,13 @@ python3 scripts/copy_check.py lib/l10n/app_ko.arb --base lib/l10n/app_en.arb
 ```
 
 It reads `.json`, `.arb`, `.strings`, `.properties`, Android `strings.xml`, and plain text, and checks only text
-that contains Hangul. Exit 0 means no errors, 1 means errors (or warnings with `--strict`), 2 means the check could
+that contains Hangul.
+
+Run it with a Python that has `kiwipiepy` when one exists (the harness registry's
+`~/.local/share/engineering-workflow/kiwi-venv/bin/python`). The Kiwi analyzer then reads each sentence's ending,
+which catches casual endings (`고마워`, `할게`, `가자`) the plain ending guess misses. A level that only Kiwi reads is
+a warning, and a text Kiwi could also read as ending in a noun (`불 피해`, `얼음 갈래`) is not judged. The last line of
+the output names the reader used. `COPY_CHECK_KIWI=0` forces the ending guess. Exit 0 means no errors, 1 means errors (or warnings with `--strict`), 2 means the check could
 not run.
 
 | Rule | Fails when |
@@ -45,6 +51,7 @@ not run.
 | `placeholder` | With `--base`, the placeholders differ from the same key in the base file |
 | `paired-particle` | Warning: `을(를)`, `이(가)`, and the like |
 | `translated` | Warning: a few phrases that usually mark translated text, such as `되어집니다` or `당신` |
+| `ai-tell` | Warning (the sheet's `ai_tells` can make it an error or turn it off): chat-assistant leftovers, flattery, empty reassurance, announcing, "not X but Y", `~를 통해`, stock conclusions, dashes, two exclamation marks, emoji, two or more buzzwords in one text; with `level: haeyo` also `~시겠어요`, `~시나요`, `되어요`. See [references/ai-tells.md](references/ai-tells.md) |
 
 Labels that end in a noun, such as `설정` or `저장하기`, have no speech level and are not judged. A finding that is
 right for this app goes into the sheet's `allow` list, with the reason in the commit message. Do not reword a
@@ -66,6 +73,16 @@ its place on the screen and fix these:
 - A button that does not say what happens when it is pressed.
 - Honorifics applied to things: `결제가 완료되셨습니다`.
 
+Then go through the reading list in [references/ai-tells.md](references/ai-tells.md) for what a pattern cannot
+catch, such as a sentence that says nothing or three items listed for rhythm. Judge by clusters: one passive or one
+formal ending is normal Korean, not an AI tell.
+
+## Compare with real apps
+
+When the user calls copy awkward or "AI 같다", or before a screen's copy is final, follow
+[references/compare.md](references/compare.md): collect how well-known apps word the same moments, and show the
+current text, theirs, and the proposed text side by side before changing the strings.
+
 ## When the user corrects a wording
 
 Add one line to `.harness/copy-corrections.md` in the same change: `- wrong => right | reason`. The check then
@@ -78,3 +95,6 @@ words for one thing, add it to `terms` in the style sheet as well.
   misread. `allow` covers the second case.
 - The misspelling list holds only forms that are wrong in every context. It is not a spell checker.
 - The script does not judge tone, clarity, or whether the text fits its space on screen.
+- `ai-tell` patterns are a short list for app copy. They flag phrases, not meaning, and a hit can be right for the
+  app: put it in `allow` with the reason.
+- Kiwi can misread a short label; that is why its own findings stay warnings.

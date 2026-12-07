@@ -1,6 +1,7 @@
 import argparse
 import fnmatch
 import json
+import os
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -29,14 +30,97 @@ SPELLING = {
     "일일히": "일일이", "깨끗히": "깨끗이", "곰곰히": "곰곰이", "틈틈히": "틈틈이", "바꼈": "바뀌었",
 }
 TRANSLATED = re.compile(r"되어 ?[지집진질졌]|당신|것이 가능|에 의해|함에 있어|에 있어서|[을를] 가집니다")
-SHEET_KEYS = {"level", "terms", "banned", "period", "max_length", "paired_particles", "allow", "sources", "log"}
+SHEET_KEYS = {"level", "terms", "banned", "period", "max_length", "paired_particles", "ai_tells", "allow", "sources",
+              "log"}
+AI_TELLS = (
+    (re.compile(r"도움이 되(?:셨|었)?(?:길|으면)|물론입니다|무엇이든 물어|궁금한 점이 있으시면|언제든(?:지)? 말씀"),
+     "reads like a chat assistant, not an app"),
+    (re.compile(r"좋은 질문|탁월한 (?:선택|관점)|훌륭한 선택"), "flatters the reader"),
+    (re.compile(r"걱정 ?(?:마세요|하지 마세요|마십시오|하지 마십시오)|안심하세요"),
+     "empty reassurance; say what the app does about it"),
+    (re.compile(r"알아보겠|살펴보겠|알아볼게요|살펴볼게요|소개해 드릴게"), "announces instead of saying"),
+    (re.compile(r"단순한 [가-힣]+[이가] 아니라"), "'not X but Y' framing"),
+    (re.compile(r"[을를] 통해|[을를] 가지고 있|만약 |그것[은을이]"), "translated phrasing; use a plain verb"),
+    (re.compile(r"결론적으로|궁극적으로|요컨대|종합하면|귀추가 주목"), "stock conclusion"),
+    (re.compile(r"[—–]|--"), "dash; Korean copy seldom uses one"),
+    (re.compile(r"![^!]*!"), "more than one exclamation mark"),
+    (re.compile("[\U0001F000-\U0001FAFF\uFE0F]"), "emoji; use the app's icon set"),
+)
+AI_WORDS = ("다양한", "혁신적", "원활", "극대화", "최적화된", "시너지", "패러다임", "자리매김", "완벽한", "놀라운",
+            "특별한 경험", "새로운 차원", "스마트한", "획기적", "차별화된", "손쉽게", "효율적", "강력한")
+HAEYO_TELLS = (
+    (re.compile(r"시겠어요|시나요|께서|여쭈|여쭤|여쭙"), "extra honorific; a 해요 app says it plainly"),
+    (re.compile(r"되어요|되었어요"), "'되어요' and '되었어요' read stiff; use '돼요', '됐어요'"),
+)
+NOUN_ENDS = ("ᆷ", "음", "기")
+NOUN_MARGIN = 3.0
+HAPSYO_ENDS = ("습니다", "ᆸ니다", "습니까", "ᆸ니까", "시오", "ᆸ시다", "읍시다")
+CONTENT_TAGS = ("N", "V", "M", "XR")
+_analyzer = []
 
 
 class Problem(Exception):
     pass
 
 
+def analyzer():
+    if not _analyzer:
+        found = None
+        if os.environ.get("COPY_CHECK_KIWI") != "0":
+            try:
+                from kiwipiepy import Kiwi
+                found = Kiwi()
+            except Exception:
+                found = None
+        _analyzer.append(found)
+    return _analyzer[0]
+
+
+def ending(tokens):
+    polite = False
+    for position in range(len(tokens) - 1, -1, -1):
+        token = tokens[position]
+        if token.tag == "JX" and token.form == "요":
+            polite = True
+            continue
+        if token.tag == "EF":
+            before = tokens[position - 1] if position else None
+            if token.form.endswith(HAPSYO_ENDS) or (
+                    token.form == "오" and before is not None and before.tag == "EP" and before.form.endswith("시")):
+                return "hapsyo"
+            if polite or token.form.endswith(("요", "죠")):
+                return "haeyo"
+            return "plain"
+        if token.tag.startswith(CONTENT_TAGS):
+            return None
+    return None
+
+
+def noun_end(tokens):
+    for token in reversed(tokens):
+        if not token.tag.startswith("S"):
+            return token.tag.startswith("N") or (token.tag == "EF" and token.form in NOUN_ENDS)
+    return False
+
+
+def kiwi_level(sentence, kiwi):
+    readings = kiwi.analyze(sentence, top_n=8)
+    if not readings:
+        return None
+    best = ending(readings[0][0])
+    if best and any(readings[0][1] - score <= NOUN_MARGIN and noun_end(tokens) for tokens, score, *_ in readings):
+        return None
+    return best
+
+
 def level(sentence):
+    kiwi = analyzer()
+    if kiwi is not None and HANGUL.search(sentence):
+        return kiwi_level(sentence, kiwi)
+    return guess_level(sentence)
+
+
+def guess_level(sentence):
     words = HANGUL_WORD.findall(sentence)
     if not words:
         return None
@@ -165,6 +249,8 @@ def read_sheet(path):
     for name in ("banned", "allow", "sources"):
         if not isinstance(sheet.get(name, []), list) or not all(isinstance(item, str) for item in sheet.get(name, [])):
             raise Problem(f"{name} must be a list of texts")
+    if sheet.get("ai_tells", "warn") not in ("allow", "warn", "error"):
+        raise Problem("ai_tells must be allow, warn, or error")
     if not isinstance(sheet.get("log", ""), str):
         raise Problem("log must be a path")
     return sheet
@@ -229,24 +315,38 @@ def check_text(key, text, sheet, corrections):
     match = TRANSLATED.search(text)
     if match:
         add("translated", f"'{match.group()}' reads as translated; say it the way a person would", "warning")
+    tells = sheet.get("ai_tells", "warn")
+    if tells != "allow":
+        severity = "error" if tells == "error" else "warning"
+        patterns = AI_TELLS + (HAEYO_TELLS if sheet.get("level") == "haeyo" else ())
+        for pattern, why in patterns:
+            match = pattern.search(text)
+            if match:
+                add("ai-tell", f"'{match.group()}': {why}", severity)
+        words = [word for word in AI_WORDS if word in text]
+        if len(words) >= 2:
+            add("ai-tell", f"stacked buzzwords {', '.join(words)}; keep the one that says something", severity)
     parts = sentences(text)
-    levels = [(part, level(part)) for part in parts]
+    levels = [(part, level(part), guess_level(part) is not None) for part in parts]
     wanted = sheet.get("level")
-    seen = [item for _, item in levels if item]
+    seen = [item for _, item, _ in levels if item]
+    only_kiwi = " (read by Kiwi only; check it)"
     if wanted:
-        for part, item in levels:
+        for part, item, sure in levels:
             if item and item != wanted:
-                add("speech-level", f"'{part}' ends in {LEVEL_NAMES[item]} style, the sheet says {LEVEL_NAMES[wanted]}")
+                add("speech-level", f"'{part}' ends in {LEVEL_NAMES[item]} style, the sheet says {LEVEL_NAMES[wanted]}"
+                    + ("" if sure else only_kiwi), "error" if sure else "warning")
     elif len(set(seen)) > 1:
+        sure = len({item for _, item, flag in levels if item and flag}) > 1
         add("speech-level", "one text mixes " + " and ".join(LEVEL_NAMES[item] for item in dict.fromkeys(seen))
-            + " styles")
+            + " styles" + ("" if sure else only_kiwi), "error" if sure else "warning")
     period = sheet.get("period")
     last = parts[-1].rstrip(" \"'”’)") if parts else ""
     if period == "never" and last.endswith(".") and not last.endswith(".."):
         add("period", "ends with a period, the sheet says never")
     if period == "always" and levels and levels[-1][1] and not last.endswith((".", "!", "?", "…")):
         add("period", "has no closing punctuation, the sheet says always")
-    return found, seen
+    return found, [item for _, item, sure in levels if item and sure]
 
 
 def check(sources, sheet, corrections, base=None):
@@ -286,7 +386,8 @@ def check(sources, sheet, corrections, base=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Mechanical checks for Korean product copy: speech level, terms, "
-                                                 "earlier corrections, spelling, punctuation, placeholders.")
+                                                 "earlier corrections, spelling, punctuation, placeholders, "
+                                                 "common AI tells.")
     parser.add_argument("files", nargs="*", help="copy files (.json, .arb, .strings, .properties, .xml, or plain text)")
     parser.add_argument("--style", help="style sheet (default: .harness/copy-style.json when it exists)")
     parser.add_argument("--log", help="correction log (default: the sheet's log, then .harness/copy-corrections.md)")
@@ -319,7 +420,8 @@ def main(argv=None):
     else:
         lines = [f"{item['file']}:{item['key']}: {item['severity']}: {item['rule']}: {item['message']}"
                  for item in findings]
-        output = "\n".join(lines + [f"{errors} errors, {warnings} warnings"])
+        engine = "Kiwi" if analyzer() is not None else "ending guess"
+        output = "\n".join(lines + [f"{errors} errors, {warnings} warnings; speech level read by {engine}"])
     sys.stdout.buffer.write((output + "\n").encode("utf-8"))
     return 1 if errors or (args.strict and warnings) else 0
 

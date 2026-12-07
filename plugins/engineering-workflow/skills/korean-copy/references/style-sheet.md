@@ -31,6 +31,7 @@ Every key is optional. An unknown key stops the check, so a typo in a key name i
 | `banned` | Phrases that must not appear |
 | `max_length` | Key pattern (`*` and `?`) to the largest number of characters |
 | `paired_particles` | `allow`, `warn` (default), or `error` for `을(를)` and the like |
+| `ai_tells` | `allow`, `warn` (default), or `error` for the `ai-tell` rule |
 | `allow` | Exact texts, or key patterns, that are exempt from every rule |
 | `sources` | Files to check when the command names none, relative to the repository |
 | `log` | Correction log path, relative to the repository. Default `.harness/copy-corrections.md` |
