@@ -25,7 +25,8 @@ Before deploying, releasing to a store, or setting up push, ads, sign-in, cloud 
 skill that covers it (for deploys and store releases, `store-release-kr` when it is installed) before
 the first step, even when the request is only "배포해". When the skill names an app that already went through it,
 read that app's scripts, workflows, and records and follow its steps instead of designing new ones. Do not wait for
-the user to name the other app.
+the user to name the other app. After the work ships, add what was new, what differed, and what failed to that
+skill, with this app's name, the date, and the record that shows it, so the next app starts from it.
 
 ## Commit and push
 

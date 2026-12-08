@@ -11,6 +11,13 @@ Keep the version in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`
 - 한계: 보드 폴더를 읽을 권한이 없어지면 파일이 없어진 것과 같게 보고 목록에서 뺀다.
 - 검증: `tests/test_board.py` 39개, `tests/test_run_queue.py` 통과. 새 테스트 두 개는 수정 전 코드에서 실패하는 것을 확인했다. Codex 읽기 전용 교차 리뷰 두 번.
 
+## 0.6.56 — 2026-12-08
+
+사용자 요청: "배포지식은 계속 해당 스킬에 정리해서 넣는거야. 앱을 배포하던 스팀을 배포하던 이런경험들이 쌓이고쌓여서 히스토리화가되면 배포가 편해지니까".
+
+- 변경: 앱 템플릿의 "Reuse what another app already shipped" 단락에, 작업이 나간 뒤 새로 안 것·달랐던 것·실패한 것을 그 스킬에 앱 이름·날짜·근거 기록과 함께 더한다는 문장을 붙였다. 등록된 앱 8곳에도 반영했다.
+- 검증: `app_template.py drift`에서 이 단락 차이는 slopes(공통 단락 없음)만 남는다. `tests/test_app_template.py` 통과.
+
 ## 0.6.55 — 2026-12-08
 
 사용자 요청: 자리났숲에서 "배포해"라고 했을 때 subsidy-alert에서 이미 끝까지 해 본 배포 절차를 읽지 않았다. 다른 앱에서 검증된 절차를 가져오게 한다.
