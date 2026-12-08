@@ -11,6 +11,14 @@ Keep the version in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`
 - 한계: 보드 폴더를 읽을 권한이 없어지면 파일이 없어진 것과 같게 보고 목록에서 뺀다.
 - 검증: `tests/test_board.py` 39개, `tests/test_run_queue.py` 통과. 새 테스트 두 개는 수정 전 코드에서 실패하는 것을 확인했다. Codex 읽기 전용 교차 리뷰 두 번.
 
+## 0.6.55 — 2026-12-08
+
+사용자 요청: 자리났숲에서 "배포해"라고 했을 때 subsidy-alert에서 이미 끝까지 해 본 배포 절차를 읽지 않았다. 다른 앱에서 검증된 절차를 가져오게 한다.
+
+- 원인: 절차는 `store-release-kr` 스킬에 정리돼 있었지만, 자리났숲 세션들은 사용자가 "subsidy-alert 방식"이라고 말한 2026-12-03 전까지 그 스킬을 열지 않았다. 스킬은 모델이 설명을 보고 고를 때만 열린다.
+- 변경: 앱 템플릿 `CLAUDE.md`에 공통 단락 "Reuse what another app already shipped"를 넣었다. 배포, 스토어 출시, 푸시, 광고, 로그인, 클라우드 저장, 개인정보처리방침 작업은 첫 단계 전에 해당 스킬을 열고, 스킬이 이름을 든 앱의 스크립트·워크플로·기록을 따른다. 등록된 앱 8곳의 `CLAUDE.md`에도 넣었다(slopes는 `AGENTS.md`에 공통 단락이 없어 제외).
+- 검증: `app_template.py drift`에서 새 단락 누락은 slopes만 남는다. `tests/test_app_template.py` 통과.
+
 ## 0.6.54 — 2026-12-07
 
 사용자 요청: 한국어 문구의 어색함과 AI 티를 검토하는 스킬을 추천대로 만든다(기존 `korean-copy` 보강: AI 티 패턴, 실제 앱 비교, Kiwi).

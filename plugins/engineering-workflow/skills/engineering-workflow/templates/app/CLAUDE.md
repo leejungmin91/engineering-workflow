@@ -19,6 +19,14 @@ user with the default in use meanwhile.
 When a board task is finished, write one record in `.harness/records/` in the same change with
 `python3 scripts/record.py new "<title>" --task <id> --skills <skills used>`. The title is the commit subject.
 
+## Reuse what another app already shipped
+
+Before deploying, releasing to a store, or setting up push, ads, sign-in, cloud save, or a privacy policy, load the
+skill that covers it (for deploys and store releases, `store-release-kr` when it is installed) before
+the first step, even when the request is only "배포해". When the skill names an app that already went through it,
+read that app's scripts, workflows, and records and follow its steps instead of designing new ones. Do not wait for
+the user to name the other app.
+
 ## Commit and push
 
 Commit only the task's files, by name, and confirm the push reached the remote before reporting it.
