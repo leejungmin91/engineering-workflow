@@ -99,8 +99,11 @@ class OfflineTests(unittest.TestCase):
                 self.assertIsNone(hook.answer(event(prompt)), prompt)
         for prompt in ("배포해 주세요", "국립공원 야영장 푸시켜", "네이버 지도 연결", "예약 화면 고쳐줘", "그래프 안보여",
                        "<pasted_content>store release notes</pasted_content>", "다음 작업 추천해줘", "네이버", "예약", "그래프",
-                       "다음주"):
+                       "다음주", "추천알고리즘 고쳐줘", "진행상황 확인", "승인요청 확인해줘", "확인필요", "고쳐진거 확인",
+                       "<task-notification-like> text"):
             self.assertFalse(hook.SYSTEM.match(prompt) or hook.filler_only(prompt), prompt)
+        result = self.answer("배포해", scored=[row("skill:store-release", 9.0)])
+        self.assertIn("skill:store-release", result["hookSpecificOutput"]["additionalContext"])
 
     def test_records_and_notes_of_the_current_app_rank_above_other_apps(self):
         store = mock.Mock()

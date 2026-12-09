@@ -23,7 +23,7 @@ MIN_SCORE = 5.0
 SHARE = 0.7
 KINDS = ("skill", "record", "rule", "talk")
 SCOPED = ("skill", "rule")
-MIN_PROMPT = 6
+MIN_PROMPT = 2
 MAX_PROMPT = 2000
 BUDGET = 6.0
 JUDGE_SECONDS = 3.0
@@ -31,11 +31,12 @@ SAFE_ID = re.compile(r"[a-z]+:[\w.:/@+-]{1,120}")
 MARKUP = re.compile(r"[`<>#*\[\]{}|]")
 BUILT_IN = {"jev": "registry_judge_jev.py"}
 SYSTEM = re.compile(r"\s*<(task-notification|bash-input|bash-stdout|bash-stderr|local-command-stdout|"
-                    r"local-command-stderr|command-name|command-message|system-reminder)\b")
+                    r"local-command-stderr|command-name|command-message|system-reminder)(?=[\s>])")
 SAME_APP = 1.5
-FILLER = ("진행", "추천", "일단", "이렇", "그렇", "그냥", "좋아", "좋네", "좋습", "오케이", "고쳐", "해줘", "해봐", "계속",
-          "승인", "확인", "알겠", "맞아", "부탁")
-FILLER_WORDS = {"응", "네", "넵", "예", "그래", "그래요", "다음", "ok", "okay", "yes", "go", "고고"}
+FILLER = ("진행", "추천", "일단", "이렇", "그렇", "그냥", "좋아", "좋네", "좋습", "오케이", "고쳐", "해", "계속", "승인",
+          "확인", "알겠", "맞아", "부탁", "응", "네", "넵", "예", "그래", "다음", "ok", "okay", "yes", "go", "고고")
+ENDINGS = {"", "게", "요", "줘", "어", "해", "해줘", "해봐", "해요", "하자", "할게", "해볼래", "해주세요", "하세요", "합니다",
+           "습니다", "대로", "대로해", "대로해줘", "대로하자", "대로진행", "대로진행해", "봐", "볼래", "주세요", "니다"}
 FILLER_PREFIX = re.compile(r"^[ㅇㄱㅋㅎ]+")
 TOKEN_EDGE = re.compile(r"^[\W_]+|[\W_]+$")
 
@@ -43,7 +44,8 @@ TOKEN_EDGE = re.compile(r"^[\W_]+|[\W_]+$")
 def filler_only(prompt):
     for raw in prompt.split():
         word = FILLER_PREFIX.sub("", TOKEN_EDGE.sub("", raw.lower()))
-        if word and not word.replace(",", "").isdigit() and word not in FILLER_WORDS and not word.startswith(FILLER):
+        if word and not word.replace(",", "").isdigit() and not any(
+                word.startswith(stem) and word[len(stem):] in ENDINGS for stem in FILLER):
             return False
     return True
 
