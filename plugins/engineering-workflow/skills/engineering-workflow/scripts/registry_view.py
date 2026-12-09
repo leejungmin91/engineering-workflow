@@ -58,6 +58,12 @@ WORDS = {
         "remoteText": "The server listens on this machine only. Open a tunnel over SSH, then use the addresses as if they were local:",
         "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it reloads itself every minute.",
         "boards": "All boards",
+        "ovTitle": "At a glance", "ovKeep": "Kept", "ovUse": "Each prompt", "ovSync": "sync, changed files only",
+        "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before a summary, at session end",
+        "oRec": "Work records", "oRecD": "when a task ends", "oSkill": "Skills, rules", "oSkillD": "read from files",
+        "oPrompt": "Prompt", "oPromptD": "the hook gets it", "oGraph": "Graph DB", "oGraphD": "{n} candidates by words",
+        "oJev": "Jev", "oJevD": "up to {n} picked; local if it fails", "oHint": "Attached", "oHintD": "added to the prompt",
+        "oWork": "Claude works", "oWorkD": "model by role", "oAlt": "Chat notes, work records, skills and rules are synced into the graph DB. Each prompt is matched against it, Jev picks up to {n} candidates, they are attached to the prompt, and the finished work is saved again.",
     },
     "ko": {
         "title": "등록부", "graph": "그래프", "shape": "구성", "judge": "판단", "models": "모델", "connect": "연결",
@@ -97,6 +103,12 @@ WORDS = {
         "remoteText": "서버는 이 기기에서만 듣습니다. SSH로 터널을 연 뒤, 아래 주소를 이 기기에서처럼 씁니다:",
         "drawn": "{at}에 그렸습니다. registry_view.py가 다시 그리고, 페이지는 1분마다 다시 읽습니다.",
         "boards": "전체 보드",
+        "ovTitle": "한눈에 보기", "ovKeep": "쌓기", "ovUse": "질문마다", "ovSync": "바뀐 파일만 동기화",
+        "ovSave": "끝나면 저장", "oTalk": "대화 메모", "oTalkD": "요약 직전 · 세션 끝",
+        "oRec": "작업 기록", "oRecD": "작업이 끝날 때", "oSkill": "스킬 · 규칙", "oSkillD": "파일 그대로",
+        "oPrompt": "프롬프트", "oPromptD": "훅이 받음", "oGraph": "그래프 DB", "oGraphD": "단어로 후보 {n}개",
+        "oJev": "Jev 판단", "oJevD": "최대 {n}개 · 실패 시 로컬", "oHint": "붙인 비율", "oHintD": "질문에 붙여 전달",
+        "oWork": "Claude 작업", "oWorkD": "모델은 역할별로", "oAlt": "대화 메모, 작업 기록, 스킬과 규칙이 그래프 DB로 동기화됩니다. 질문마다 그래프 DB에서 후보를 찾고, Jev가 최대 {n}개를 골라 질문에 붙이고, 끝난 작업은 다시 저장됩니다.",
     },
 }
 TYPES = {
@@ -440,13 +452,48 @@ const short = id => { const tail = String(id).split(':').slice(1).join(':') || S
 const kindOf = id => String(id).split(':')[0];
 const kindName = id => (D.types && D.types[kindOf(id)]) || kindOf(id);
 const chip = id => `<span class="chipid" title="${esc(id)}"><b>${esc(kindName(id))}</b> ${esc(short(id))}</span>`;
+const ICONS = {
+  talk: '<path d="M3 5h18v11H9l-5 4v-4H3z"/><path d="M7 9h10M7 12h6"/>',
+  rec: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',
+  skill: '<path d="M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1z"/><path d="M20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z"/>',
+  prompt: '<path d="M4 4h16v12H8l-4 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
+  graph: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.3 7l7.4 1M7 8.3l2.2 7.4M16.5 10l-4.8 6.3"/>',
+  jev: '<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',
+  hint: '<path d="M12 4v16M4 12h16"/><rect x="3" y="3" width="18" height="18" rx="3"/>',
+  work: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'};
+function overview(tag) {
+  const count = t => (D.nodes || []).filter(x => x.type === t).length;
+  const offered = J.rows.map(r => r.offered).filter(n => typeof n === 'number');
+  const avg = offered.length ? (offered.reduce((a, b) => a + b, 0) / offered.length).toFixed(0) : '-';
+  const box = (x, y, icon, label, num, cap, color) => `<g transform="translate(${x - 85},${y - 36})">
+<rect width="170" height="72" rx="12" fill="#151c23" stroke="${color}"/>
+<g transform="translate(12,12)" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</g>
+<text x="44" y="24" fill="#e8ecef" font-size="13" font-weight="650">${esc(label)}</text>
+<text x="44" y="47" fill="#e8ecef" font-size="19" font-weight="650">${esc(num)}</text>
+<text x="12" y="64" fill="#8a96a0" font-size="11">${esc(cap)}</text></g>`;
+  const arrow = (x1, x2, y) => `<path d="M${x1} ${y}H${x2 - 6}" stroke="#6f7a83" stroke-width="1.5" marker-end="url(#ah-${tag})"/>`;
+  const K = '#c9a86a', B = '#3d6b8a', G = '#2f7d6d', P = '#6f7a83', C = '#3987e5';
+  return `<div class="box"><h2>${esc(W.ovTitle)}</h2><div class="scroll"><svg viewBox="0 0 1120 300" role="img" aria-label="${esc(fill(W.oAlt, D.limits))}" style="width:100%;min-width:760px;height:auto;display:block">
+<defs><marker id="ah-${tag}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6f7a83"/></marker></defs>
+<text x="10" y="24" fill="#8a96a0" font-size="12" font-weight="650">${esc(W.ovKeep)}</text>
+<text x="10" y="172" fill="#8a96a0" font-size="12" font-weight="650">${esc(W.ovUse)}</text>
+<path d="M1025 222H1090V18H520" fill="none" stroke="${C}" stroke-width="1.5" stroke-dasharray="5 4"/>
+<path d="M730 18V39M520 18V39" fill="none" stroke="${C}" stroke-width="1.5" marker-end="url(#ah-${tag})"/>
+<text x="1084" y="130" fill="${C}" font-size="11" text-anchor="end">${esc(W.ovSave)}</text>
+<path d="M520 111V146M730 111V146M940 111V146M940 146H300V178" fill="none" stroke="${B}" stroke-width="1.5" marker-end="url(#ah-${tag})"/>
+<text x="420" y="140" fill="${B}" font-size="11">${esc(W.ovSync)}</text>
+${box(520, 75, 'talk', W.oTalk, count('talk'), W.oTalkD, K)}${box(730, 75, 'rec', W.oRec, count('record'), W.oRecD, K)}${box(940, 75, 'skill', W.oSkill, count('skill') + count('rule'), W.oSkillD, K)}
+${arrow(175, 215, 222)}${arrow(385, 435, 222)}${arrow(605, 645, 222)}${arrow(815, 855, 222)}
+${box(90, 222, 'prompt', W.oPrompt, J.total, W.oPromptD, P)}${box(300, 222, 'graph', W.oGraph, (D.server || {}).nodes ?? '-', fill(W.oGraphD, {n: avg}), B)}
+${box(520, 222, 'jev', W.oJev, pct(outRows, 'judge_seconds', .5), fill(W.oJevD, D.limits), G)}${box(730, 222, 'hint', W.oHint, rate(J.rows), W.oHintD, G)}
+${box(940, 222, 'work', W.oWork, ((D.ran || [])[0] || {}).model || '', W.oWorkD, C)}</svg></div></div>`; }
 function judgeTab() {
   const rows = J.rows.filter(r => filter === 'all' || (filter === 'outside') === isOut(r)).slice(0, 60);
   const S = D.server || {}, sync = (J.syncs || [])[0], picking = outRows.filter(r => r.chosen.length);
   const offered = J.rows.map(r => r.offered).filter(n => typeof n === 'number');
   const meanOffered = offered.length ? (offered.reduce((a, b) => a + b, 0) / offered.length).toFixed(1) : '-';
   const meanPicked = picking.length ? (picking.reduce((a, r) => a + r.chosen.length, 0) / picking.length).toFixed(1) : '-';
-  document.getElementById('judge').innerHTML = `
+  document.getElementById('judge').innerHTML = `${overview('judge')}
 <div class="grid"><div class="tile"><div class="k">${esc(W.prompts)}</div><div class="v">${J.total}</div></div>
 <div class="tile"><div class="k">${esc(W.byJudge)}</div><div class="v">${outRows.length} / ${localRows.length}</div></div>
 <div class="tile"><div class="k">${esc(W.latency)}</div><div class="v" style="font-size:20px">${pct(outRows, 'judge_seconds', .5)} · ${pct(outRows, 'judge_seconds', .95)}</div></div>
@@ -485,7 +532,7 @@ judgeTab();
 const usage = {}; D.ran.forEach(r => { (usage[r.model] = usage[r.model] || {ran: 0, rev: 0}).ran = r.c; });
 D.reviewed.forEach(r => { (usage[r.model] = usage[r.model] || {ran: 0, rev: 0}).rev = r.c; });
 const most = Math.max(1, ...Object.values(usage).map(u => u.ran + u.rev));
-document.getElementById('models').innerHTML = `
+document.getElementById('models').innerHTML = `${overview('models')}
 <div class="box"><h2>${esc(W.how)}</h2><ol class="steps">${[1, 2, 3, 4].map(i => `<li><b>${esc(W['m' + i])}</b><p>${esc(W['m' + i + 'd'])}</p></li>`).join('')}</ol></div>
 <div class="two"><div class="box"><h2>${esc(W.roles)}</h2><table><thead><tr><th>${esc(W.role)}</th><th>${esc(W.model)}</th></tr></thead><tbody>
 ${[1, 2, 3].map(i => `<tr><td>${esc(W['r' + i])}</td><td>${esc(W['r' + i + 'm'])}</td></tr>`).join('')}</tbody></table></div>

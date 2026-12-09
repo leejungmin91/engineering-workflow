@@ -73,6 +73,44 @@ class LogTableTests(unittest.TestCase):
         self.assertLess(max(measured[1280]["s"]), 500, measured)
 
 
+class OverviewTests(unittest.TestCase):
+    @unittest.skipUnless(CHROME.is_file(), "Google Chrome is not installed")
+    def test_both_tabs_draw_the_overview_with_live_numbers_and_their_own_arrows(self):
+        import subprocess
+        rows = [{"at": "2026-11-28T12:00:00", "judge": "outside", "seconds": 1.5, "judge_seconds": 0.4, "offered": 12,
+                 "chosen": ["skill:a"]},
+                {"at": "2026-11-28T12:01:00", "judge": "outside", "seconds": 1.5, "judge_seconds": 0.4, "offered": 14,
+                 "chosen": []}]
+        page = judge_page(rows)
+        data = json.loads(page.split("const D = ", 1)[1].split(", W = ", 1)[0])
+        data["nodes"] = [{"id": f"talk:a/{i}", "type": "talk", "name": "t", "degree": 1} for i in range(4)] + [
+            {"id": "record:a/r", "type": "record", "name": "r", "degree": 1},
+            {"id": "skill:s", "type": "skill", "name": "s", "degree": 1}, {"id": "rule:u", "type": "rule", "name": "u", "degree": 1}]
+        data["ran"] = [{"model": "claude-opus-5-5", "c": 3}]
+        page = page.split("const D = ", 1)[0] + "const D = " + view.script_json(data) + ", W = " + page.split(", W = ", 1)[1]
+        probe = ("<script>addEventListener('load',()=>{const o=[...document.querySelectorAll('svg[role=img]')].map(s=>({"
+                 "t:s.textContent,ids:[...s.querySelectorAll('marker')].map(m=>m.id),"
+                 "refs:[...new Set([...s.querySelectorAll('[marker-end]')].map(e=>e.getAttribute('marker-end')))],"
+                 "w:Math.round(s.getBoundingClientRect().width)}));"
+                 "document.title='W'+JSON.stringify(o);});</script>")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "judge.html"
+            path.write_text(page.replace("</body>", probe + "</body>"), encoding="utf-8")
+            result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", "--window-size=390,1200",
+                                     "--virtual-time-budget=3000", "--dump-dom", path.as_uri()],
+                                    capture_output=True, text=True, timeout=120)
+        found = re.search(r"<title>W(\[.*?\])</title>", result.stdout)
+        self.assertIsNotNone(found, result.stderr[-500:])
+        svgs = json.loads(found.group(1))
+        self.assertEqual(len(svgs), 2)
+        self.assertEqual([s["ids"] for s in svgs], [["ah-judge"], ["ah-models"]])
+        self.assertEqual([s["refs"] for s in svgs], [["url(#ah-judge)"], ["url(#ah-models)"]])
+        for label in ("대화 메모4", "작업 기록1", "스킬 · 규칙2", "프롬프트2", "그래프 DB10", "단어로 후보 13개", "Jev 판단0.40s",
+                      "붙인 비율50%", "claude-opus-5-5"):
+            self.assertIn(label, re.sub(r"\n+", "", svgs[0]["t"]))
+        self.assertGreaterEqual(svgs[0]["w"], 760)
+
+
 class LayoutTests(unittest.TestCase):
     def test_the_graph_layout_stays_bounded_on_a_dense_graph(self):
         import shutil
