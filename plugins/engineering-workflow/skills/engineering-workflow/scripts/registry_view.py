@@ -59,10 +59,10 @@ WORDS = {
         "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it reloads itself every minute.",
         "boards": "All boards",
         "ovTitle": "At a glance", "ovKeep": "Kept", "ovUse": "Each prompt", "ovSync": "sync, changed files only",
-        "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before a summary, at session end",
+        "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before summary, at end",
         "oRec": "Work records", "oRecD": "when a task ends", "oSkill": "Skills, rules", "oSkillD": "read from files",
         "oPrompt": "Prompt", "oPromptD": "the hook gets it", "oGraph": "Graph DB", "oGraphD": "{n} candidates by words",
-        "oJev": "Jev", "oJevD": "up to {n} picked; local if it fails", "oHint": "Attached", "oHintD": "added to the prompt",
+        "oJev": "Jev", "oJevD": "picks up to {n}, else local", "oHint": "Attached", "oHintD": "added to the prompt",
         "oWork": "Claude works", "oWorkD": "model by role", "oAlt": "Chat notes, work records, skills and rules are synced into the graph DB. Each prompt is matched against it, Jev picks up to {n} candidates, they are attached to the prompt, and the finished work is saved again.",
     },
     "ko": {
@@ -462,31 +462,31 @@ const ICONS = {
   hint: '<path d="M12 4v16M4 12h16"/><rect x="3" y="3" width="18" height="18" rx="3"/>',
   work: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'};
 function overview(tag) {
-  const count = t => (D.nodes || []).filter(x => x.type === t).length;
+  const up = (D.server || {}).up, count = t => up ? (D.nodes || []).filter(x => x.type === t).length : '-';
   const offered = J.rows.map(r => r.offered).filter(n => typeof n === 'number');
   const avg = offered.length ? (offered.reduce((a, b) => a + b, 0) / offered.length).toFixed(0) : '-';
   const box = (x, y, icon, label, num, cap, color) => `<g transform="translate(${x - 85},${y - 36})">
 <rect width="170" height="72" rx="12" fill="#151c23" stroke="${color}"/>
 <g transform="translate(12,12)" fill="none" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</g>
 <text x="44" y="24" fill="#e8ecef" font-size="13" font-weight="650">${esc(label)}</text>
-<text x="44" y="47" fill="#e8ecef" font-size="19" font-weight="650">${esc(num)}</text>
-<text x="12" y="64" fill="#8a96a0" font-size="11">${esc(cap)}</text></g>`;
+<text x="44" y="47" fill="#e8ecef" font-size="${String(num).length > 11 ? 13 : 19}" font-weight="650">${esc(num)}</text>
+<text x="12" y="64" fill="#8a96a0" font-size="11">${cap}</text></g>`;
   const arrow = (x1, x2, y) => `<path d="M${x1} ${y}H${x2 - 6}" stroke="#6f7a83" stroke-width="1.5" marker-end="url(#ah-${tag})"/>`;
   const K = '#c9a86a', B = '#3d6b8a', G = '#2f7d6d', P = '#6f7a83', C = '#3987e5';
-  return `<div class="box"><h2>${esc(W.ovTitle)}</h2><div class="scroll"><svg viewBox="0 0 1120 300" role="img" aria-label="${esc(fill(W.oAlt, D.limits))}" style="width:100%;min-width:760px;height:auto;display:block">
+  return `<div class="box"><h2>${esc(W.ovTitle)}</h2><div class="scroll"><svg viewBox="0 0 1120 300" role="img" aria-label="${fill(W.oAlt, D.limits)}" style="width:100%;min-width:760px;height:auto;display:block">
 <defs><marker id="ah-${tag}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6f7a83"/></marker></defs>
 <text x="10" y="24" fill="#8a96a0" font-size="12" font-weight="650">${esc(W.ovKeep)}</text>
 <text x="10" y="172" fill="#8a96a0" font-size="12" font-weight="650">${esc(W.ovUse)}</text>
 <path d="M1025 222H1090V18H520" fill="none" stroke="${C}" stroke-width="1.5" stroke-dasharray="5 4"/>
-<path d="M730 18V39M520 18V39" fill="none" stroke="${C}" stroke-width="1.5" marker-end="url(#ah-${tag})"/>
+<path d="M730 18V39" fill="none" stroke="${C}" stroke-width="1.5" marker-end="url(#ah-${tag})"/><path d="M520 18V39" fill="none" stroke="${C}" stroke-width="1.5" marker-end="url(#ah-${tag})"/>
 <text x="1084" y="130" fill="${C}" font-size="11" text-anchor="end">${esc(W.ovSave)}</text>
 <path d="M520 111V146M730 111V146M940 111V146M940 146H300V178" fill="none" stroke="${B}" stroke-width="1.5" marker-end="url(#ah-${tag})"/>
 <text x="420" y="140" fill="${B}" font-size="11">${esc(W.ovSync)}</text>
-${box(520, 75, 'talk', W.oTalk, count('talk'), W.oTalkD, K)}${box(730, 75, 'rec', W.oRec, count('record'), W.oRecD, K)}${box(940, 75, 'skill', W.oSkill, count('skill') + count('rule'), W.oSkillD, K)}
+${box(520, 75, 'talk', W.oTalk, count('talk'), esc(W.oTalkD), K)}${box(730, 75, 'rec', W.oRec, count('record'), esc(W.oRecD), K)}${box(940, 75, 'skill', W.oSkill, up ? count('skill') + count('rule') : '-', esc(W.oSkillD), K)}
 ${arrow(175, 215, 222)}${arrow(385, 435, 222)}${arrow(605, 645, 222)}${arrow(815, 855, 222)}
-${box(90, 222, 'prompt', W.oPrompt, J.total, W.oPromptD, P)}${box(300, 222, 'graph', W.oGraph, (D.server || {}).nodes ?? '-', fill(W.oGraphD, {n: avg}), B)}
-${box(520, 222, 'jev', W.oJev, pct(outRows, 'judge_seconds', .5), fill(W.oJevD, D.limits), G)}${box(730, 222, 'hint', W.oHint, rate(J.rows), W.oHintD, G)}
-${box(940, 222, 'work', W.oWork, ((D.ran || [])[0] || {}).model || '', W.oWorkD, C)}</svg></div></div>`; }
+${box(90, 222, 'prompt', W.oPrompt, J.total, esc(W.oPromptD), P)}${box(300, 222, 'graph', W.oGraph, (D.server || {}).nodes ?? '-', fill(W.oGraphD, {n: avg}), B)}
+${box(520, 222, 'jev', W.oJev, pct(outRows, 'judge_seconds', .5), fill(W.oJevD, D.limits), G)}${box(730, 222, 'hint', W.oHint, rate(J.rows), esc(W.oHintD), G)}
+${box(940, 222, 'work', W.oWork, ((D.ran || [])[0] || {}).model || '', esc(W.oWorkD), C)}</svg></div></div>`; }
 function judgeTab() {
   const rows = J.rows.filter(r => filter === 'all' || (filter === 'outside') === isOut(r)).slice(0, 60);
   const S = D.server || {}, sync = (J.syncs || [])[0], picking = outRows.filter(r => r.chosen.length);

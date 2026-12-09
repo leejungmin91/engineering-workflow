@@ -80,7 +80,8 @@ class OverviewTests(unittest.TestCase):
         rows = [{"at": "2026-11-28T12:00:00", "judge": "outside", "seconds": 1.5, "judge_seconds": 0.4, "offered": 12,
                  "chosen": ["skill:a"]},
                 {"at": "2026-11-28T12:01:00", "judge": "outside", "seconds": 1.5, "judge_seconds": 0.4, "offered": 14,
-                 "chosen": []}]
+                 "chosen": []},
+                {"at": "2026-11-28T12:02:00", "judge": "local", "seconds": 1.5, "offered": 13, "chosen": ["skill:b"]}]
         page = judge_page(rows)
         data = json.loads(page.split("const D = ", 1)[1].split(", W = ", 1)[0])
         data["nodes"] = [{"id": f"talk:a/{i}", "type": "talk", "name": "t", "degree": 1} for i in range(4)] + [
@@ -91,6 +92,7 @@ class OverviewTests(unittest.TestCase):
         probe = ("<script>addEventListener('load',()=>{const o=[...document.querySelectorAll('svg[role=img]')].map(s=>({"
                  "t:s.textContent,ids:[...s.querySelectorAll('marker')].map(m=>m.id),"
                  "refs:[...new Set([...s.querySelectorAll('[marker-end]')].map(e=>e.getAttribute('marker-end')))],"
+                 "ends:[...s.querySelectorAll('[marker-end]')].map(e=>e.getAttribute('d').split('M').length-1),"
                  "w:Math.round(s.getBoundingClientRect().width)}));"
                  "document.title='W'+JSON.stringify(o);});</script>")
         with tempfile.TemporaryDirectory() as folder:
@@ -105,10 +107,17 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(len(svgs), 2)
         self.assertEqual([s["ids"] for s in svgs], [["ah-judge"], ["ah-models"]])
         self.assertEqual([s["refs"] for s in svgs], [["url(#ah-judge)"], ["url(#ah-models)"]])
-        for label in ("대화 메모4", "작업 기록1", "스킬 · 규칙2", "프롬프트2", "그래프 DB10", "단어로 후보 13개", "Jev 판단0.40s",
-                      "붙인 비율50%", "claude-opus-5-5"):
+        for label in ("대화 메모4", "작업 기록1", "스킬 · 규칙2", "프롬프트3", "그래프 DB10", "단어로 후보 13개", "Jev 판단0.40s",
+                      "붙인 비율67%", "claude-opus-5-5"):
             self.assertIn(label, re.sub(r"\n+", "", svgs[0]["t"]))
         self.assertGreaterEqual(svgs[0]["w"], 760)
+        self.assertEqual(sorted(svgs[0]["ends"]), [1] * 6 + [4])
+
+
+    def test_counts_read_unknown_when_the_graph_server_is_down(self):
+        source = view.PAGE[view.PAGE.index("function overview(tag)"):view.PAGE.index("function judgeTab()")]
+        self.assertIn("count = t => up ?", source)
+        self.assertIn("up ? count('skill') + count('rule') : '-'", source)
 
 
 class LayoutTests(unittest.TestCase):
