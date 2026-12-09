@@ -90,6 +90,32 @@ class OfflineTests(unittest.TestCase):
             self.assertIsNone(hook.answer({"hook_event_name": "Stop", "prompt": "long enough prompt"}))
             self.assertIsNone(hook.answer([]))
 
+    def test_system_messages_and_answers_without_a_topic_are_skipped_without_connecting(self):
+        with mock.patch.object(graph, "connect", side_effect=AssertionError("connected")):
+            for prompt in ("<task-notification>\n<task-id>b1</task-id> done</task-notification>",
+                           "  <bash-stdout>ok</bash-stdout>", "<local-command-stdout>x</local-command-stdout>",
+                           "추천대로 진행", "ㅇㅇ일단 이렇게 진행하자.", "1. 좋아 2. 추천대로 3. 추천대로", "네 그래 고쳐줘.",
+                           "ok go"):
+                self.assertIsNone(hook.answer(event(prompt)), prompt)
+        for prompt in ("배포해 주세요", "국립공원 야영장 푸시켜", "네이버 지도 연결", "예약 화면 고쳐줘", "그래프 안보여",
+                       "<pasted_content>store release notes</pasted_content>", "다음 작업 추천해줘", "네이버", "예약", "그래프",
+                       "다음주"):
+            self.assertFalse(hook.SYSTEM.match(prompt) or hook.filler_only(prompt), prompt)
+
+    def test_records_and_notes_of_the_current_app_rank_above_other_apps(self):
+        store = mock.Mock()
+        records = [row("record:other/r1", 10.0), row("record:shop/r2", 8.0)]
+        talks = [row("talk:other/t1", 10.0), row("talk:shop/t2", 7.0)]
+        with mock.patch.object(graph, "find", side_effect=[[row("skill:s", 9.0)], records, [], talks]), \
+                mock.patch.object(graph, "app_at", return_value="app:shop"), \
+                mock.patch.object(graph, "within", side_effect=lambda store, app, ids: set(ids)):
+            named, scored = hook.candidates(store, "some prompt", "/shop")
+        self.assertEqual([(item["id"], item["score"]) for item in scored],
+                         [("record:shop/r2", 12.0), ("talk:shop/t2", 10.5), ("record:other/r1", 10.0),
+                          ("talk:other/t1", 10.0), ("skill:s", 9.0)])
+        self.assertFalse(hook.own_app(row("record:shopping/r", 1.0), "app:shop"))
+        self.assertFalse(hook.own_app(row("skill:shop/x", 1.0), "app:shop"))
+
     def test_no_config_means_no_connection_and_no_output(self):
         self.config.unlink()
         with mock.patch.object(graph, "connect", side_effect=AssertionError("connected")):
@@ -270,12 +296,13 @@ class LiveTests(unittest.TestCase):
         self.store = graph.connect(SPACE)
         graph.drop(self.store)
         self.addCleanup(graph.drop, self.store)
+        registry.refresh(self.store, str(self.config))
 
     def test_live_runs_log_to_their_own_folder(self):
         hook.answer(event("store release build numbers review notes for the store release"))
         self.assertTrue((self.log / "hook.jsonl").is_file())
 
-    def test_prompt_gets_the_matching_skill_and_the_graph_is_synced_first(self):
+    def test_prompt_gets_the_matching_skill_from_the_synced_graph(self):
         result = hook.answer({**event("store release build numbers review notes for the store release"),
                               "cwd": str(self.fixture.shop)})
         text = result["hookSpecificOutput"]["additionalContext"]

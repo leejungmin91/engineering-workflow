@@ -30,6 +30,27 @@ JUDGE_SECONDS = 3.0
 SAFE_ID = re.compile(r"[a-z]+:[\w.:/@+-]{1,120}")
 MARKUP = re.compile(r"[`<>#*\[\]{}|]")
 BUILT_IN = {"jev": "registry_judge_jev.py"}
+SYSTEM = re.compile(r"\s*<(task-notification|bash-input|bash-stdout|bash-stderr|local-command-stdout|"
+                    r"local-command-stderr|command-name|command-message|system-reminder)\b")
+SAME_APP = 1.5
+FILLER = ("진행", "추천", "일단", "이렇", "그렇", "그냥", "좋아", "좋네", "좋습", "오케이", "고쳐", "해줘", "해봐", "계속",
+          "승인", "확인", "알겠", "맞아", "부탁")
+FILLER_WORDS = {"응", "네", "넵", "예", "그래", "그래요", "다음", "ok", "okay", "yes", "go", "고고"}
+FILLER_PREFIX = re.compile(r"^[ㅇㄱㅋㅎ]+")
+TOKEN_EDGE = re.compile(r"^[\W_]+|[\W_]+$")
+
+
+def filler_only(prompt):
+    for raw in prompt.split():
+        word = FILLER_PREFIX.sub("", TOKEN_EDGE.sub("", raw.lower()))
+        if word and not word.replace(",", "").isdigit() and word not in FILLER_WORDS and not word.startswith(FILLER):
+            return False
+    return True
+
+
+def own_app(row, app):
+    name = app.split(":", 1)[1] if app and ":" in app else None
+    return bool(name) and row["type"] in ("record", "talk") and row["id"].split(":", 1)[1].startswith(name + "/")
 
 
 def candidates(store, prompt, folder=None):
@@ -38,9 +59,12 @@ def candidates(store, prompt, folder=None):
     for kind in KINDS:
         found.extend(graph.find(store, words, kind, FETCH))
     found = [row for row in found if isinstance(row.get("id"), str) and SAFE_ID.fullmatch(row["id"])]
+    app = graph.app_at(store, folder) if folder else None
+    for row in found:
+        if row["score"] is not None and own_app(row, app):
+            row["score"] = round(row["score"] * SAME_APP, 2)
     scoped = [row["id"] for row in found if row["type"] in SCOPED]
     if scoped:
-        app = graph.app_at(store, folder) if folder else None
         allowed = graph.within(store, app, scoped) if app else graph.shared(store, scoped)
         found = [row for row in found if row["type"] not in SCOPED or row["id"] in allowed]
     named = [row for row in found if row["score"] is None]
@@ -148,6 +172,8 @@ def answer(event):
         return None
     prompt = event.get("prompt")
     if not isinstance(prompt, str) or len(prompt.strip()) < MIN_PROMPT or prompt.lstrip()[:1] in "/!":
+        return None
+    if SYSTEM.match(prompt) or filler_only(prompt):
         return None
     if not registry.config_path(None).is_file():
         return None
