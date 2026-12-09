@@ -166,6 +166,39 @@ class LoadTests(unittest.TestCase):
         self.assertLess(got["t"], 1000, got)
         self.assertEqual(got["k"], 4000, got)
 
+    @unittest.skipUnless(CHROME.is_file(), "Google Chrome is not installed")
+    def test_new_nodes_start_next_to_a_linked_node_and_a_broken_saved_layout_is_ignored(self):
+        import subprocess
+        page = judge_page([]).replace("open('judge');", "open('graph');")
+        data = json.loads(page.split("const D = ", 1)[1].split(", W = ", 1)[0])
+        data["nodes"] = [{"id": f"task:t{i}", "type": "task", "name": f"t{i}", "degree": 1} for i in range(400)]
+        data["links"] = [{"s": f"task:t{i}", "t": f"task:t{i + 200}", "k": "x"} for i in range(200)]
+        page = page.split("const D = ", 1)[0] + "const D = " + view.script_json(data) + ", W = " + page.split(", W = ", 1)[1]
+        seed = {f"task:t{i}": {"x": 3000 + (i % 20) * 40, "y": 3000 + (i // 20) * 40} for i in range(390)}
+        probe = ("<script>addEventListener('load',()=>setTimeout(()=>{const L=JSON.parse(localStorage.getItem('registry-layout')||'{}');"
+                 "const far=[];for(let i=390;i<400;i++){const a=L['task:t'+i],b=L['task:t'+(i-200)];far.push(a&&b?Math.round(Math.hypot(a.x-b.x,a.y-b.y)):-1);}"
+                 "document.title='W'+JSON.stringify({far,k:Object.keys(L).length});},8000));</script>")
+        got = {}
+        for name, stored in (("seeded", json.dumps(seed)), ("broken", "null")):
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "graph.html"
+                pre = f"<script>localStorage.setItem('registry-layout', {json.dumps(stored)});</script>"
+                path.write_text(page.replace("<script>\n(() => {", pre + "<script>\n(() => {", 1).replace("</body>", probe + "</body>"),
+                                encoding="utf-8")
+                result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
+                                         "--window-size=1280,900", "--virtual-time-budget=20000", "--dump-dom", path.as_uri()],
+                                        capture_output=True, text=True, timeout=180)
+            found = re.search(r"<title>W(\{.*?\})</title>", result.stdout)
+            self.assertIsNotNone(found, (name, result.stderr[-500:]))
+            got[name] = json.loads(found.group(1))
+        self.assertEqual(got["seeded"]["k"], 400, got)
+        self.assertTrue(all(0 <= d < 400 for d in got["seeded"]["far"]), got)
+        self.assertEqual(got["broken"]["k"], 400, got)
+
+    def test_a_resize_redraws_the_canvas(self):
+        source = view.PAGE[view.PAGE.index("function size()"):view.PAGE.index("function draw()")]
+        self.assertIn("last = ''", source)
+
     def test_the_page_reloads_only_when_the_file_changed(self):
         self.assertIn("changed().then(c => { if (c) { keep(); location.reload(); } })", view.PAGE)
         self.assertNotIn("!query) location.reload()", view.PAGE)

@@ -350,18 +350,19 @@ const hue = Object.fromEntries(order.map((t, i) => [t, HUES[Math.min(i, HUES.len
 
 const shown = new Set(order.filter(t => !D.hidden.includes(t)));
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const kept = (() => { try { return JSON.parse(localStorage.getItem('registry-layout') || '{}'); } catch (e) { return {}; } })();
+let kept = (() => { try { const v = JSON.parse(localStorage.getItem('registry-layout') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } })();
 let Wd = 0, Ht = 0, view = {x: 0, y: 0, k: .55}, nodes = [], links = [], byId = {}, picked = null, query = '', relation = null, focus = false, heat = 1, drag = null, pan = null, moved = false;
 function chips() { document.getElementById('types').innerHTML = order.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${shown.has(t)}"><span style="color:${hue[t]}">●</span> ${esc(typeName(t))} ${count[t]}</button>`).join(' ');
   document.querySelectorAll('#types .chip').forEach(b => b.onclick = () => { const t = b.dataset.t; shown.has(t) ? shown.delete(t) : shown.add(t); picked = null; side(); build(); chips(); }); }
 function build() {
   const old = byId; byId = {};
   let known = 0;
-  nodes = D.nodes.filter(n => shown.has(n.type)).map((n, i) => { const o = old[n.id] || kept[n.id]; if (o) known++; const m = Object.assign({}, n, o ? {x: o.x, y: o.y} : {x: (Math.random() - .5) * 900, y: (Math.random() - .5) * 600}, {vx: 0, vy: 0, i}); byId[n.id] = m; return m; });
+  nodes = D.nodes.filter(n => shown.has(n.type)).map((n, i) => { const o = old[n.id] || kept[n.id], ok = o && isFinite(o.x) && isFinite(o.y); if (ok) known++; const m = Object.assign({}, n, ok ? {x: o.x, y: o.y} : {x: (Math.random() - .5) * 900, y: (Math.random() - .5) * 600}, {vx: 0, vy: 0, i, fresh: !ok}); byId[n.id] = m; return m; });
   links = D.links.filter(l => byId[l.s] && byId[l.t]).map(l => ({a: byId[l.s], b: byId[l.t], k: l.k}));
   const deg = {}; links.forEach(l => { deg[l.a.id] = (deg[l.a.id] || 0) + 1; deg[l.b.id] = (deg[l.b.id] || 0) + 1; });
   nodes.forEach(n => { n.seen = deg[n.id] || 0; n.r = 2.5 + Math.min(11, Math.sqrt(n.seen) * 1.3); });
-  const settled = nodes.length && known >= nodes.length * .9; heat = settled ? .1 : 1; warm = settled ? 0 : 300; }
+  if (known) links.forEach(l => { const [f, k] = l.a.fresh && !l.b.fresh ? [l.a, l.b] : l.b.fresh && !l.a.fresh ? [l.b, l.a] : []; if (f && !f.near) { f.x = k.x + (Math.random() - .5) * 60; f.y = k.y + (Math.random() - .5) * 60; f.near = true; } });
+  const settled = nodes.length && known >= nodes.length * .9; heat = settled ? (known < nodes.length ? .3 : .1) : 1; warm = settled ? 0 : 300; }
 function step() {
   const cell = 120, grid = new Map(), key = (x, y) => x * 65536 + y;
   for (const n of nodes) { n.gx = Math.floor(n.x / cell); n.gy = Math.floor(n.y / cell); const k = key(n.gx, n.gy); (grid.get(k) || grid.set(k, []).get(k)).push(n); }
@@ -374,7 +375,7 @@ function step() {
     l.a.vx += x / d * f * 8; l.a.vy += y / d * f * 8; l.b.vx -= x / d * f * 8; l.b.vy -= y / d * f * 8; }
   for (const n of nodes) { if (n === drag) continue; n.vx = Math.max(-30, Math.min(30, n.vx)); n.vy = Math.max(-30, Math.min(30, n.vy)); n.x += n.vx * heat; n.y += n.vy * heat; n.vx *= .6; n.vy *= .6; }
   heat = Math.max(.02, heat * .985); }
-function size() { const r = cv.getBoundingClientRect(); Wd = r.width; Ht = r.height; cv.width = Wd * devicePixelRatio; cv.height = Ht * devicePixelRatio; }
+function size() { const r = cv.getBoundingClientRect(); Wd = r.width; Ht = r.height; cv.width = Wd * devicePixelRatio; cv.height = Ht * devicePixelRatio; last = ''; }
 function draw() {
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); ctx.clearRect(0, 0, Wd, Ht);
   ctx.save(); ctx.translate(Wd / 2 + view.x, Ht / 2 + view.y); ctx.scale(view.k, view.k);
@@ -399,11 +400,11 @@ function draw() {
 let warm = 0, last = '';
 const busy = () => warm > 0 || heat > .021 || drag;
 function keep() { if (!nodes.length || warm > 0) return; const out = {}; D.nodes.forEach(n => { if (kept[n.id]) out[n.id] = kept[n.id]; }); nodes.forEach(n => { out[n.id] = {x: Math.round(n.x), y: Math.round(n.y)}; });
-  try { localStorage.setItem('registry-layout', JSON.stringify(out)); } catch (e) {} }
+  kept = out; try { localStorage.setItem('registry-layout', JSON.stringify(out)); } catch (e) {} }
 function loop() {
   if (document.getElementById('graph').classList.contains('on')) {
     const moving = busy(), t0 = performance.now();
-    if (moving) { do { step(); if (warm > 0) warm--; } while (warm > 0 && performance.now() - t0 < 14); if (!busy()) keep(); }
+    if (moving) { do { step(); if (warm > 0) warm--; } while (busy() && !drag && performance.now() - t0 < 14); if (!busy()) keep(); }
     const now = [view.x, view.y, view.k, Wd, Ht, picked && picked.id, query, relation, focus, nodes.length].join('|');
     if (moving || now !== last) { draw(); last = now; } }
   requestAnimationFrame(loop); }
