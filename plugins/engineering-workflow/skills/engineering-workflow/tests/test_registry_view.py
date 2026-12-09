@@ -129,7 +129,7 @@ class LayoutTests(unittest.TestCase):
             self.skipTest("node is not installed")
         script = ("let heat = 1, drag = null;\n"
                   "const nodes = [];\n"
-                  "for (let i = 0; i < 300; i++) nodes.push({id: 'n' + i, x: Math.random() * 900 - 450, y: Math.random() * 600 - 300, vx: 0, vy: 0, r: 4});\n"
+                  "for (let i = 0; i < 300; i++) nodes.push({id: 'n' + i, x: Math.random() * 900 - 450, y: Math.random() * 600 - 300, vx: 0, vy: 0, r: 4, i});\n"
                   "const byId = {}; nodes.forEach(n => byId[n.id] = n);\n"
                   "const links = []; for (let i = 1; i < 300; i++) links.push({a: nodes[0], b: nodes[i], k: 'x'});\n"
                   "for (let i = 0; i < 600; i++) links.push({a: nodes[i % 300], b: nodes[(i * 7 + 3) % 300], k: 'x'});\n"
@@ -141,6 +141,34 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotEqual(result.stdout.strip(), "nonfinite")
         self.assertLess(float(result.stdout.strip()), 5000)
+
+
+class LoadTests(unittest.TestCase):
+    @unittest.skipUnless(CHROME.is_file(), "Google Chrome is not installed")
+    def test_a_large_graph_shows_at_once_and_keeps_its_layout_for_the_next_load(self):
+        import subprocess
+        page = judge_page([]).replace("open('judge');", "open('graph');")
+        data = json.loads(page.split("const D = ", 1)[1].split(", W = ", 1)[0])
+        data["nodes"] = [{"id": f"task:t{i}", "type": "task", "name": f"t{i}", "degree": 2} for i in range(4000)]
+        data["links"] = [{"s": f"task:t{i}", "t": f"task:t{(i * 7 + 1) % 4000}", "k": "x"} for i in range(8000)]
+        page = page.split("const D = ", 1)[0] + "const D = " + view.script_json(data) + ", W = " + page.split(", W = ", 1)[1]
+        probe = ("<script>const T=performance.now();addEventListener('load',()=>setTimeout(()=>{let k=0;try{k=Object.keys(JSON.parse("
+                 "localStorage.getItem('registry-layout')||'{}')).length}catch(e){}document.title='W'+JSON.stringify({t:Math.round(T),k});},15000));</script>")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "graph.html"
+            path.write_text(page.replace("</body>", probe + "</body>"), encoding="utf-8")
+            result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
+                                     "--window-size=1280,900", "--virtual-time-budget=30000", "--dump-dom", path.as_uri()],
+                                    capture_output=True, text=True, timeout=180)
+        found = re.search(r"<title>W(\{.*?\})</title>", result.stdout)
+        self.assertIsNotNone(found, result.stderr[-500:])
+        got = json.loads(found.group(1))
+        self.assertLess(got["t"], 1000, got)
+        self.assertEqual(got["k"], 4000, got)
+
+    def test_the_page_reloads_only_when_the_file_changed(self):
+        self.assertIn("changed().then(c => { if (c) { keep(); location.reload(); } })", view.PAGE)
+        self.assertNotIn("!query) location.reload()", view.PAGE)
 
 
 class OfflineTests(unittest.TestCase):

@@ -56,7 +56,7 @@ WORDS = {
         "user": "User", "secret": "Password", "secretWhere": "not shown here; it is read from {where}", "nodesLinks": "Nodes · links · files",
         "version": "Version", "browser": "Neo4j Browser on this machine", "remote": "From another machine",
         "remoteText": "The server listens on this machine only. Open a tunnel over SSH, then use the addresses as if they were local:",
-        "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it reloads itself every minute.",
+        "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it checks every minute and reloads when the file changed.",
         "boards": "All boards",
         "ovTitle": "At a glance", "ovKeep": "Kept", "ovUse": "Each prompt", "ovSync": "sync, changed files only",
         "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before summary, at end",
@@ -101,7 +101,7 @@ WORDS = {
         "user": "사용자", "secret": "비밀번호", "secretWhere": "여기에 보이지 않습니다. {where}에서 읽습니다", "nodesLinks": "점 · 선 · 파일",
         "version": "버전", "browser": "이 기기의 Neo4j Browser", "remote": "다른 기기에서",
         "remoteText": "서버는 이 기기에서만 듣습니다. SSH로 터널을 연 뒤, 아래 주소를 이 기기에서처럼 씁니다:",
-        "drawn": "{at}에 그렸습니다. registry_view.py가 다시 그리고, 페이지는 1분마다 다시 읽습니다.",
+        "drawn": "{at}에 그렸습니다. registry_view.py가 다시 그리고, 페이지는 1분마다 확인해 바뀌었을 때만 다시 읽습니다.",
         "boards": "전체 보드",
         "ovTitle": "한눈에 보기", "ovKeep": "쌓기", "ovUse": "질문마다", "ovSync": "바뀐 파일만 동기화",
         "ovSave": "끝나면 저장", "oTalk": "대화 메모", "oTalkD": "요약 직전 · 세션 끝",
@@ -350,22 +350,26 @@ const hue = Object.fromEntries(order.map((t, i) => [t, HUES[Math.min(i, HUES.len
 
 const shown = new Set(order.filter(t => !D.hidden.includes(t)));
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const kept = (() => { try { return JSON.parse(localStorage.getItem('registry-layout') || '{}'); } catch (e) { return {}; } })();
 let Wd = 0, Ht = 0, view = {x: 0, y: 0, k: .55}, nodes = [], links = [], byId = {}, picked = null, query = '', relation = null, focus = false, heat = 1, drag = null, pan = null, moved = false;
 function chips() { document.getElementById('types').innerHTML = order.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${shown.has(t)}"><span style="color:${hue[t]}">●</span> ${esc(typeName(t))} ${count[t]}</button>`).join(' ');
   document.querySelectorAll('#types .chip').forEach(b => b.onclick = () => { const t = b.dataset.t; shown.has(t) ? shown.delete(t) : shown.add(t); picked = null; side(); build(); chips(); }); }
 function build() {
   const old = byId; byId = {};
-  nodes = D.nodes.filter(n => shown.has(n.type)).map(n => { const o = old[n.id]; const m = Object.assign({}, n, o ? {x: o.x, y: o.y} : {x: (Math.random() - .5) * 900, y: (Math.random() - .5) * 600}, {vx: 0, vy: 0}); byId[n.id] = m; return m; });
+  let known = 0;
+  nodes = D.nodes.filter(n => shown.has(n.type)).map((n, i) => { const o = old[n.id] || kept[n.id]; if (o) known++; const m = Object.assign({}, n, o ? {x: o.x, y: o.y} : {x: (Math.random() - .5) * 900, y: (Math.random() - .5) * 600}, {vx: 0, vy: 0, i}); byId[n.id] = m; return m; });
   links = D.links.filter(l => byId[l.s] && byId[l.t]).map(l => ({a: byId[l.s], b: byId[l.t], k: l.k}));
   const deg = {}; links.forEach(l => { deg[l.a.id] = (deg[l.a.id] || 0) + 1; deg[l.b.id] = (deg[l.b.id] || 0) + 1; });
-  nodes.forEach(n => { n.seen = deg[n.id] || 0; n.r = 2.5 + Math.min(11, Math.sqrt(n.seen) * 1.3); }); heat = 1; }
+  nodes.forEach(n => { n.seen = deg[n.id] || 0; n.r = 2.5 + Math.min(11, Math.sqrt(n.seen) * 1.3); });
+  const settled = nodes.length && known >= nodes.length * .9; heat = settled ? .1 : 1; warm = settled ? 0 : 300; }
 function step() {
-  const cell = 160, grid = new Map();
-  for (const n of nodes) { const key = Math.floor(n.x / cell) + ',' + Math.floor(n.y / cell); (grid.get(key) || grid.set(key, []).get(key)).push(n); }
-  for (const n of nodes) { const cx = Math.floor(n.x / cell), cy = Math.floor(n.y / cell);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const m of grid.get((cx + dx) + ',' + (cy + dy)) || []) {
-      if (m === n) continue; const x = n.x - m.x, y = n.y - m.y, d2 = x * x + y * y + 64; if (d2 > cell * cell) continue;
-      const f = 2600 / d2; n.vx += x * f * .02; n.vy += y * f * .02; } n.vx -= n.x * .0006; n.vy -= n.y * .0006; }
+  const cell = 120, grid = new Map(), key = (x, y) => x * 65536 + y;
+  for (const n of nodes) { n.gx = Math.floor(n.x / cell); n.gy = Math.floor(n.y / cell); const k = key(n.gx, n.gy); (grid.get(k) || grid.set(k, []).get(k)).push(n); }
+  for (const n of nodes) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const m of grid.get(key(n.gx + dx, n.gy + dy)) || []) {
+      if (m.i <= n.i) continue; const x = n.x - m.x, y = n.y - m.y, d2 = x * x + y * y + 64; if (d2 > cell * cell) continue;
+      const f = 52 / d2, fx = x * f, fy = y * f; n.vx += fx; n.vy += fy; m.vx -= fx; m.vy -= fy; }
+    n.vx -= n.x * .0006; n.vy -= n.y * .0006; }
   for (const l of links) { const x = l.b.x - l.a.x, y = l.b.y - l.a.y, d = Math.hypot(x, y) + .01, f = (d - 90) * .003;
     l.a.vx += x / d * f * 8; l.a.vy += y / d * f * 8; l.b.vx -= x / d * f * 8; l.b.vy -= y / d * f * 8; }
   for (const n of nodes) { if (n === drag) continue; n.vx = Math.max(-30, Math.min(30, n.vx)); n.vy = Math.max(-30, Math.min(30, n.vy)); n.x += n.vx * heat; n.y += n.vy * heat; n.vx *= .6; n.vy *= .6; }
@@ -392,7 +396,17 @@ function draw() {
       ctx.fillStyle = '#d7e3e0'; ctx.font = `${(n.r > 9 ? 12 : 10) / view.k}px ui-monospace,Menlo,monospace`; ctx.textAlign = 'center';
       const label = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name; ctx.fillText(n.r > 9 ? label.toUpperCase() : label, n.x, n.y + n.r + 12 / view.k); } }
   ctx.globalAlpha = 1; ctx.restore(); }
-function loop() { if (document.getElementById('graph').classList.contains('on')) { step(); step(); draw(); } requestAnimationFrame(loop); }
+let warm = 0, last = '';
+const busy = () => warm > 0 || heat > .021 || drag;
+function keep() { if (!nodes.length || warm > 0) return; const out = {}; D.nodes.forEach(n => { if (kept[n.id]) out[n.id] = kept[n.id]; }); nodes.forEach(n => { out[n.id] = {x: Math.round(n.x), y: Math.round(n.y)}; });
+  try { localStorage.setItem('registry-layout', JSON.stringify(out)); } catch (e) {} }
+function loop() {
+  if (document.getElementById('graph').classList.contains('on')) {
+    const moving = busy(), t0 = performance.now();
+    if (moving) { do { step(); if (warm > 0) warm--; } while (warm > 0 && performance.now() - t0 < 14); if (!busy()) keep(); }
+    const now = [view.x, view.y, view.k, Wd, Ht, picked && picked.id, query, relation, focus, nodes.length].join('|');
+    if (moving || now !== last) { draw(); last = now; } }
+  requestAnimationFrame(loop); }
 const at = e => { const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left - Wd / 2 - view.x) / view.k, y: (e.clientY - r.top - Ht / 2 - view.y) / view.k}; };
 const find = p => nodes.find(n => (n.x - p.x) ** 2 + (n.y - p.y) ** 2 < (n.r + 4 / view.k) ** 2);
 cv.onmousedown = e => { drag = find(at(e)); pan = drag ? null : {x: e.clientX - view.x, y: e.clientY - view.y}; moved = false; };
@@ -415,7 +429,7 @@ function side() { const el = document.getElementById('side'); if (!picked) { el.
   el.querySelector('#fx').onclick = () => { focus = !focus; side(); };
   el.querySelector('#cx').onclick = () => { picked = null; relation = null; focus = false; side(); };
   el.style.display = 'block'; }
-size(); addEventListener('resize', size); chips(); build(); for (let i = 0; i < 300; i++) step(); loop();
+size(); addEventListener('resize', size); chips(); build(); loop();
 
 const cards = document.getElementById('cards'), pos = {};
 function placeCards() { const CW = cards.clientWidth || 1140, CH = cards.clientHeight || 800, cx = CW / 2, cy = CH / 2;
@@ -558,7 +572,11 @@ document.getElementById('connect').innerHTML = `
 <pre>http://localhost:7474/browser/   (Connect URL: bolt://localhost:7687, ${esc(W.user)}: ${esc(S.user)})</pre></div>`;
 
 open(tabs.includes(saved.tab) ? saved.tab : 'graph');
-setInterval(() => { if (!document.hidden && !picked && !query) location.reload(); }, 60000);
+let stamp = null;
+const changed = () => fetch(location.href, {method: 'HEAD', cache: 'no-store'}).then(r => { const m = r.headers.get('last-modified'); if (!m) return true; const was = stamp; stamp = m; return was !== null && was !== m; }, () => true);
+changed();
+addEventListener('pagehide', keep);
+setInterval(() => { if (document.hidden || picked || query) return; changed().then(c => { if (c) { keep(); location.reload(); } }); }, 60000);
 })();
 </script></body></html>"""
 
