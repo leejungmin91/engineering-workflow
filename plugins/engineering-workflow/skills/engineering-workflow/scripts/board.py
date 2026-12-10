@@ -1129,8 +1129,8 @@ def check_rows(folder):
             row = {"text": candidate_text(item["text"], 400), "fix": candidate_text(fix, 300),
                    "at": data["at"] * 1000 if type(data.get("at")) is int else 0}
             known = CHECK_KO.get(item.get("key")) if isinstance(item.get("key"), str) else None
-            if known:
-                names = candidate_text(item["names"], 300) if isinstance(item.get("names"), str) else ""
+            names = candidate_text(item["names"], 300) if isinstance(item.get("names"), str) else ""
+            if known and (names or "{names}" not in known[0]):
                 row["ko"] = known[0].replace("{names}", names)
                 if type(item.get("saved")) is int and item["saved"] > 0:
                     row["ko"] += CHECK_SAVED_KO.replace("{saved}", str(item["saved"]))

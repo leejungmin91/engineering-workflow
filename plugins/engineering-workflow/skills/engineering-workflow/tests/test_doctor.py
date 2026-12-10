@@ -66,6 +66,7 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(self.keys(), ["talk-unsaved"])
         found = doctor.run(self.now(), repair=True)
         self.assertIn("saved 1 notes", found[0]["text"])
+        self.assertEqual((found[0]["names"], found[0]["saved"]), (SESSION[:8], 1))
         self.assertIn(SESSION[:8], found[0]["text"])
         note = next((self.root / "talk" / "game").glob("*.md")).read_text(encoding="utf-8")
         self.assertIn("하나", note)
@@ -127,6 +128,7 @@ class DoctorTests(unittest.TestCase):
         found = doctor.check_plugins()
         self.assertEqual(len(found), 1)
         self.assertTrue(found[0]["text"].endswith(": game 0.6.6."))
+        self.assertEqual(found[0]["names"], "game 0.6.6")
 
     def test_the_hook_runs_once_a_day_and_posts_the_board_file_and_notices(self):
         (self.root / "talk" / "Documents").mkdir(parents=True)
@@ -188,6 +190,9 @@ class BoardChecksTests(unittest.TestCase):
             self.assertIn("Notes &lt;b&gt;lost&lt;/b&gt;", korean)
             self.assertIn("저장되지 않은 세션: 4e45f98f, &lt;i&gt;x&lt;/i&gt;. 지금 143개를 저장했어요.", korean)
             self.assertNotIn("English text.", korean)
+            self.assertNotIn("English fix.", korean)
+            self.assertIn("hook-log/talk_save.jsonl에서 볼 수 있어요.", korean)
+            self.assertIn("</span> Notes &lt;b&gt;", korean)
             self.assertIn('data-at="1796862420000"', korean)
             self.assertLess(korean.index('id="checks"'), korean.index('class="quiet"'))
             english = board.overview([], "en", checks=rows)
@@ -195,6 +200,12 @@ class BoardChecksTests(unittest.TestCase):
             self.assertIn("English fix.", english)
             path.write_text(json.dumps({"at": 1, "findings": [{"text": f"n{i}", "fix": ""} for i in range(30)]}))
             self.assertEqual(len(board.check_rows(folder)), board.CHECK_ROWS)
+            path.write_text(json.dumps({"at": 1, "findings": [{"key": "plugin-pins", "text": "Old text.", "fix": "", "saved": True},
+                                                                {"key": "sync-repeats", "text": "Sync text.", "fix": ""}]}))
+            page = board.overview([], "ko", checks=board.check_rows(folder))
+            self.assertIn("Old text.", page)
+            self.assertNotIn("Sync text.", page)
+            self.assertNotIn("저장했어요", page)
             path.write_text("[1, 2")
             self.assertEqual(board.check_rows(folder), [])
         self.assertNotIn('id="checks"', board.overview([], "ko"))
