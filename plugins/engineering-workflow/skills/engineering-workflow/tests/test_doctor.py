@@ -178,20 +178,31 @@ class BoardChecksTests(unittest.TestCase):
     def test_the_overview_lists_findings_above_the_projects_and_ignores_a_broken_file(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "checks.json"
-            path.write_text(json.dumps({"at": 1, "findings": [{"key": "k", "text": "Notes <b>lost</b>", "fix": "Read the log."},
-                                                                {"key": "bad"}, "junk"]}))
+            path.write_text(json.dumps({"at": 1796862420, "findings": [
+                {"key": "k", "text": "Notes <b>lost</b>", "fix": "Read the log."}, {"key": "bad"}, "junk",
+                {"key": "talk-unsaved", "names": "4e45f98f, <i>x</i>", "saved": 143, "text": "English text.", "fix": "English fix."}]}))
             rows = board.check_rows(folder)
-            self.assertEqual(rows, [{"text": "Notes <b>lost</b>", "fix": "Read the log.", "at": 1}])
-            page = board.overview([], "ko", checks=rows)
-            self.assertIn("하네스 점검 1", page)
-            self.assertIn("Notes &lt;b&gt;lost&lt;/b&gt;", page)
-            self.assertIn('data-at="1"', page)
-            self.assertLess(page.index('id="checks"'), page.index('class="quiet"'))
+            self.assertEqual(rows[0], {"text": "Notes <b>lost</b>", "fix": "Read the log.", "at": 1796862420000})
+            korean = board.overview([], "ko", checks=rows)
+            self.assertIn("하네스 점검 2", korean)
+            self.assertIn("Notes &lt;b&gt;lost&lt;/b&gt;", korean)
+            self.assertIn("저장되지 않은 세션: 4e45f98f, &lt;i&gt;x&lt;/i&gt;. 지금 143개를 저장했어요.", korean)
+            self.assertNotIn("English text.", korean)
+            self.assertIn('data-at="1796862420000"', korean)
+            self.assertLess(korean.index('id="checks"'), korean.index('class="quiet"'))
+            english = board.overview([], "en", checks=rows)
+            self.assertIn("English text.", english)
+            self.assertIn("English fix.", english)
             path.write_text(json.dumps({"at": 1, "findings": [{"text": f"n{i}", "fix": ""} for i in range(30)]}))
             self.assertEqual(len(board.check_rows(folder)), board.CHECK_ROWS)
             path.write_text("[1, 2")
             self.assertEqual(board.check_rows(folder), [])
         self.assertNotIn('id="checks"', board.overview([], "ko"))
+
+    def test_every_finding_the_doctor_can_post_has_korean_words(self):
+        source = (HERE.parent / "scripts" / "doctor.py").read_text(encoding="utf-8")
+        import re
+        self.assertEqual(sorted(set(re.findall(r'"key": "([\w-]+)"', source))), sorted(board.CHECK_KO))
 
 
 if __name__ == "__main__":

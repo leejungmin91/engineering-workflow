@@ -117,7 +117,7 @@ def check_talk(now, repair):
         return []
     names = ", ".join(missed[:MAX_LISTED]) + (f" and {len(missed) - MAX_LISTED} more" if len(missed) > MAX_LISTED else "")
     done = f" The check saved {saved} notes now." if repair else ""
-    return [{"key": "talk-unsaved",
+    return [{"key": "talk-unsaved", "names": names, "saved": saved,
              "text": f"Conversation notes were not saved before a summary in sessions {names}.{done}",
              "fix": "Read ~/.cache/engineering-workflow/hook-log/talk_save.jsonl for the reason."}]
 
@@ -141,7 +141,7 @@ def check_runs(now):
     if not counts:
         return []
     listed = "; ".join(f"{name}" for name in sorted(counts, key=counts.get, reverse=True)[:MAX_LISTED])
-    return [{"key": "talk-runs", "text": f"The conversation save hook did not save in the last {RUN_DAYS} days: {listed}.",
+    return [{"key": "talk-runs", "names": listed, "text": f"The conversation save hook did not save in the last {RUN_DAYS} days: {listed}.",
              "fix": "Read ~/.cache/engineering-workflow/hook-log/talk_save.jsonl."}]
 
 
@@ -166,7 +166,7 @@ def check_registry():
             if (child / ".harness").is_dir() and child.resolve() not in known:
                 missing.append(child.name)
     if missing:
-        found.append({"key": "registry-apps",
+        found.append({"key": "registry-apps", "names": ", ".join(missing[:MAX_LISTED]),
                       "text": "Projects with a .harness folder are not in the registry, so their records are never offered: "
                               + ", ".join(missing[:MAX_LISTED]) + ".",
                       "fix": "Add them to apps in ~/.config/engineering-workflow/registry.json, then run registry.py sync."})
@@ -177,7 +177,7 @@ def check_registry():
         folders = []
     loose = [name for name in folders if name not in names]
     if loose:
-        found.append({"key": "registry-notes",
+        found.append({"key": "registry-notes", "names": ", ".join(loose[:MAX_LISTED]),
                       "text": "Conversation notes are saved under names the registry does not index: "
                               + ", ".join(loose[:MAX_LISTED]) + ".",
                       "fix": "Register the folder those sessions run in, or move the notes under a registered app."})
@@ -230,7 +230,7 @@ def check_plugins():
                     old.append(f"{Path(place).name} {row['version']}")
     if not old:
         return []
-    return [{"key": "plugin-pins",
+    return [{"key": "plugin-pins", "names": ", ".join(sorted(set(old))[:MAX_LISTED]),
              "text": "Projects are pinned to an older Engineering Workflow: " + ", ".join(sorted(set(old))[:MAX_LISTED]) + ".",
              "fix": "In that project run: claude plugin update engineering-workflow@engineering-workflow --scope project"}]
 
@@ -242,7 +242,7 @@ def run(now=None, repair=False):
         try:
             found.extend(check())
         except Exception as error:
-            found.append({"key": "check-failed", "text": f"A harness check stopped with {type(error).__name__}.", "fix": ""})
+            found.append({"key": "check-failed", "names": type(error).__name__, "text": f"A harness check stopped with {type(error).__name__}.", "fix": ""})
     return found
 
 

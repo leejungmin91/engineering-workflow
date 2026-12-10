@@ -1096,6 +1096,18 @@ CANDIDATES = "candidates.json"
 CANDIDATE_ROWS = 50
 CHECKS = "checks.json"
 CHECK_ROWS = 10
+CHECK_KO = {
+    "talk-unsaved": ("요약 전에 대화 메모가 저장되지 않은 세션: {names}.", "원인은 ~/.cache/engineering-workflow/hook-log/talk_save.jsonl에서 볼 수 있어요."),
+    "talk-runs": ("대화 저장 훅이 최근에 저장하지 못했어요: {names}.", "~/.cache/engineering-workflow/hook-log/talk_save.jsonl을 보세요."),
+    "registry-apps": (".harness가 있는데 등록부에 없어서 기록이 검색되지 않는 프로젝트: {names}.",
+                      "~/.config/engineering-workflow/registry.json의 apps에 넣고 registry.py sync를 돌리세요."),
+    "registry-notes": ("등록되지 않은 이름으로 저장된 대화 메모 폴더: {names}.", "그 세션이 도는 폴더를 등록하거나 메모를 등록된 앱 아래로 옮기세요."),
+    "sync-repeats": ("그래프 동기화가 많은 파일을 계속 다시 쓰고 있어요.", "버전이 다른 세션이 서로 덮어쓰는 것일 수 있어요. 오래된 세션을 재시작하세요."),
+    "plugin-pins": ("옛 버전 Engineering Workflow에 고정된 프로젝트: {names}.",
+                    "그 프로젝트에서: claude plugin update engineering-workflow@engineering-workflow --scope project"),
+    "check-failed": ("점검 하나가 오류로 멈췄어요: {names}.", ""),
+}
+CHECK_SAVED_KO = " 지금 {saved}개를 저장했어요."
 
 
 def candidate_text(value, limit):
@@ -1114,8 +1126,16 @@ def check_rows(folder):
             break
         if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip():
             fix = item.get("fix") if isinstance(item.get("fix"), str) else ""
-            rows.append({"text": candidate_text(item["text"], 400), "fix": candidate_text(fix, 300),
-                         "at": data["at"] if type(data.get("at")) is int else 0})
+            row = {"text": candidate_text(item["text"], 400), "fix": candidate_text(fix, 300),
+                   "at": data["at"] * 1000 if type(data.get("at")) is int else 0}
+            known = CHECK_KO.get(item.get("key")) if isinstance(item.get("key"), str) else None
+            if known:
+                names = candidate_text(item["names"], 300) if isinstance(item.get("names"), str) else ""
+                row["ko"] = known[0].replace("{names}", names)
+                if type(item.get("saved")) is int and item["saved"] > 0:
+                    row["ko"] += CHECK_SAVED_KO.replace("{saved}", str(item["saved"]))
+                row["ko_fix"] = known[1]
+            rows.append(row)
     return rows
 
 
@@ -1202,8 +1222,11 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=())
                  f"<div class=\"card\" style=\"padding:0\"><table><tbody>{''.join(lines)}</tbody></table></div></section>")
     alarm = ""
     if checks:
-        lines = "".join(f"<tr><td><span class=\"chip bad\">{MARKS['blocked']}</span></td><td>{esc(item['text'])}"
-                        f"<div class=\"meta\">{esc(item['fix'])}</div></td></tr>" for item in checks)
+        local = lang == "ko"
+        lines = "".join(f"<tr><td><span class=\"chip bad\">{MARKS['blocked']}</span> "
+                        f"{esc(item['ko'] if local and 'ko' in item else item['text'])}"
+                        f"<div class=\"meta\">{esc(item['ko_fix'] if local and 'ko' in item else item['fix'])}</div></td></tr>"
+                        for item in checks)
         alarm = (f"<section id=\"checks\"><h2>{esc(words['checks'])} {len(checks)}"
                  f"<span class=\"meta\">{esc(words['checksNote'])} {fresh(checks[0]['at'], words)}</span></h2>"
                  f"<div class=\"card\" style=\"padding:0\"><table><tbody>{lines}</tbody></table></div></section>")
