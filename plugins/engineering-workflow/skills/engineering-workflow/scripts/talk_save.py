@@ -10,6 +10,7 @@ from pathlib import Path
 SESSION = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 EVENTS = ("PreCompact", "SessionEnd")
 FIRST_READ = 50 * 1024 * 1024
+LOG_ROWS = 500
 CHUNK = 3500
 USER_CHARS = 1500
 REPLY_CHARS = 1200
@@ -204,19 +205,46 @@ def save_offset(session, offset):
     put(path.parent, path.name, json.dumps({"offset": offset, "at": int(time.time())}))
 
 
-def save(event, now=None):
-    now = time.time() if now is None else now
+def run_log():
+    return Path(os.environ.get("HARNESS_HOOK_LOG") or Path.home() / ".cache/engineering-workflow/hook-log").expanduser() / "talk_save.jsonl"
+
+
+def note_run(event, result, notes, now):
+    row = {"at": datetime.fromtimestamp(now).strftime("%Y-%m-%dT%H:%M:%S"), "result": result, "notes": notes}
+    if isinstance(event, dict):
+        for key, name in (("hook_event_name", "event"), ("session_id", "session")):
+            if isinstance(event.get(key), str):
+                row[name] = event[key][:80]
+        if isinstance(event.get("transcript_path"), str):
+            row["transcript"] = Path(event["transcript_path"]).name[:80]
+    try:
+        path = run_log()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            kept = path.read_text(encoding="utf-8").splitlines()[-(LOG_ROWS - 1):]
+        except OSError:
+            kept = []
+        put(path.parent, path.name, "".join(line + "\n" for line in kept) + json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def attempt(event, now):
     if not isinstance(event, dict) or event.get("hook_event_name") not in EVENTS:
-        return []
+        return [], "skipped: not a save event"
     session, transcript = event.get("session_id"), event.get("transcript_path")
     if not isinstance(session, str) or not SESSION.fullmatch(session) or not isinstance(transcript, str):
-        return []
+        return [], "skipped: no session id or transcript"
     path = Path(transcript).expanduser()
-    if path.name != f"{session}.jsonl" or not path.is_file():
-        return []
+    if path.suffix != ".jsonl" or not SESSION.fullmatch(path.stem):
+        return [], "skipped: transcript is not a session file"
+    if not path.is_file():
+        return [], "skipped: transcript is missing"
+    renamed = path.stem != session
+    session = path.stem
     base = root()
     if not base.is_absolute() or inside_repository(base.resolve()):
-        return []
+        return [], "skipped: notes folder is inside a repository"
     lines, offset = read_from(path, load_offset(session))
     items = exchanges(lines)
     if items and event.get("hook_event_name") == "PreCompact":
@@ -227,14 +255,31 @@ def save(event, now=None):
     cwd = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd")
     written = write_notes(app_for(cwd if isinstance(cwd, str) else None), session, items, now) if items else []
     if written is None:
-        return []
+        return [], "skipped: notes folder is not safe"
     save_offset(session, offset)
+    result = "saved" if written else "nothing new"
+    return written, result + (", session id differed from the transcript name" if renamed else "")
+
+
+def save(event, now=None):
+    now = time.time() if now is None else now
+    try:
+        written, result = attempt(event, now)
+    except Exception as error:
+        note_run(event, f"error: {type(error).__name__}", 0, now)
+        raise
+    note_run(event, result, len(written), now)
     return written
 
 
 def main():
     try:
-        save(json.load(sys.stdin))
+        event = json.load(sys.stdin)
+    except Exception:
+        note_run(None, "error: unreadable hook input", 0, time.time())
+        return 0
+    try:
+        save(event)
     except Exception:
         return 0
     return 0

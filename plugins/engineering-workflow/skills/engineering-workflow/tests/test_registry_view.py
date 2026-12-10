@@ -25,6 +25,7 @@ def layout_step_source():
 
 
 CHROME = Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+FRAMES = "<script>window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16);</script>"
 
 
 def judge_page(rows, picks=(), syncs=()):
@@ -156,7 +157,7 @@ class LoadTests(unittest.TestCase):
                  "localStorage.getItem('registry-layout')||'{}')).length}catch(e){}document.title='W'+JSON.stringify({t:Math.round(T),k});},15000));</script>")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "graph.html"
-            path.write_text(page.replace("</body>", probe + "</body>"), encoding="utf-8")
+            path.write_text(page.replace("<script>\n(() => {", FRAMES + "<script>\n(() => {", 1).replace("</body>", probe + "</body>"), encoding="utf-8")
             result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
                                      "--window-size=1280,900", "--virtual-time-budget=30000", "--dump-dom", path.as_uri()],
                                     capture_output=True, text=True, timeout=180)
@@ -177,16 +178,16 @@ class LoadTests(unittest.TestCase):
         seed = {f"task:t{i}": {"x": 3000 + (i % 20) * 40, "y": 3000 + (i // 20) * 40} for i in range(390)}
         probe = ("<script>addEventListener('load',()=>setTimeout(()=>{const L=JSON.parse(localStorage.getItem('registry-layout')||'{}');"
                  "const far=[];for(let i=390;i<400;i++){const a=L['task:t'+i],b=L['task:t'+(i-200)];far.push(a&&b?Math.round(Math.hypot(a.x-b.x,a.y-b.y)):-1);}"
-                 "document.title='W'+JSON.stringify({far,k:Object.keys(L).length});},8000));</script>")
+                 "document.title='W'+JSON.stringify({far,k:Object.keys(L).length});},15000));</script>")
         got = {}
         for name, stored in (("seeded", json.dumps(seed)), ("broken", "null")):
             with tempfile.TemporaryDirectory() as folder:
                 path = Path(folder) / "graph.html"
-                pre = f"<script>localStorage.setItem('registry-layout', {json.dumps(stored)});</script>"
+                pre = FRAMES + f"<script>localStorage.setItem('registry-layout', {json.dumps(stored)});</script>"
                 path.write_text(page.replace("<script>\n(() => {", pre + "<script>\n(() => {", 1).replace("</body>", probe + "</body>"),
                                 encoding="utf-8")
                 result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
-                                         "--window-size=1280,900", "--virtual-time-budget=20000", "--dump-dom", path.as_uri()],
+                                         "--window-size=1280,900", "--virtual-time-budget=30000", "--dump-dom", path.as_uri()],
                                         capture_output=True, text=True, timeout=180)
             found = re.search(r"<title>W(\{.*?\})</title>", result.stdout)
             self.assertIsNotNone(found, (name, result.stderr[-500:]))

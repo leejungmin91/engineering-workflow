@@ -1,0 +1,159 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "scripts"))
+
+import board
+import doctor
+import notices
+import talk_save
+
+SESSION = "11111111-2222-3333-4444-555555555555"
+NOW = 1796800000
+
+
+def user(text, at="2026-12-09T01:00:00Z"):
+    return {"type": "user", "timestamp": at, "message": {"role": "user", "content": text}}
+
+
+def reply(text):
+    return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+
+def summary():
+    return {"type": "user", "isCompactSummary": True, "message": {"role": "user", "content": "summary"}}
+
+
+class DoctorTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.app = self.root / "work" / "game"
+        (self.app / ".harness").mkdir(parents=True)
+        self.config = self.root / "registry.json"
+        self.config.write_text(json.dumps({"apps": [{"name": "game", "path": str(self.app)}]}))
+        self.claude = self.root / "claude"
+        (self.claude / "projects" / "p").mkdir(parents=True)
+        self.transcript = self.claude / "projects" / "p" / f"{SESSION}.jsonl"
+        patcher = mock.patch.dict("os.environ", {
+            "HARNESS_TALK": str(self.root / "talk"), "HARNESS_HOOK_LOG": str(self.root / "hook-log"),
+            "HARNESS_REGISTRY_CONFIG": str(self.config), "HARNESS_REGISTRY_LOG": str(self.root / "registry-log"),
+            "HARNESS_BOARD_HOME": str(self.root / "boards"), "HARNESS_NOTICES": str(self.root / "notices"),
+            "CLAUDE_CONFIG_DIR": str(self.claude)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        doctor.os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    def lines(self, *entries):
+        with open(self.transcript, "a", encoding="utf-8") as handle:
+            for entry in entries:
+                handle.write(json.dumps(dict(entry, cwd=str(self.app)), ensure_ascii=False) + "\n")
+
+    def keys(self, **extra):
+        return [item["key"] for item in doctor.run(self.now(), **extra)]
+
+    def now(self):
+        return self.transcript.stat().st_mtime + 60 if self.transcript.exists() else NOW
+
+    def test_a_summary_after_unsaved_exchanges_is_found_and_repaired(self):
+        self.lines(user("하나"), reply("1"), user("둘"), reply("2"), user("셋"), reply("3"), summary(), user("넷"), reply("4"))
+        self.assertEqual(self.keys(), ["talk-unsaved"])
+        found = doctor.run(self.now(), repair=True)
+        self.assertIn("saved 1 notes", found[0]["text"])
+        self.assertIn(SESSION[:8], found[0]["text"])
+        note = next((self.root / "talk" / "game").glob("*.md")).read_text(encoding="utf-8")
+        self.assertIn("하나", note)
+        self.assertEqual(self.keys(), [])
+
+    def test_a_summary_right_after_a_normal_save_is_not_reported(self):
+        self.lines(user("하나"), reply("1"), user("둘"), reply("2"), user("셋"), reply("3"))
+        talk_save.save({"hook_event_name": "PreCompact", "session_id": SESSION, "transcript_path": str(self.transcript),
+                        "cwd": str(self.app)}, NOW)
+        self.lines(summary(), user("넷"), reply("4"))
+        self.assertEqual(self.keys(), [])
+
+    def test_save_hook_errors_are_reported_but_other_events_are_not(self):
+        log = self.root / "hook-log" / "talk_save.jsonl"
+        log.parent.mkdir()
+        log.write_text(json.dumps({"at": "2026-12-09T10:00:00", "result": "skipped: not a save event"}) + "\n")
+        stamp = doctor.datetime.fromisoformat("2026-12-09T10:00:00").timestamp() + 3600
+        self.assertEqual(doctor.check_runs(stamp), [])
+        with open(log, "a") as handle:
+            handle.write(json.dumps({"at": "2026-12-09T10:00:00", "result": "error: OSError"}) + "\n")
+        self.assertIn("error: OSError", doctor.check_runs(stamp)[0]["text"])
+        self.assertEqual(doctor.check_runs(stamp + 10 * 86400), [])
+
+    def test_projects_and_notes_outside_the_registry_are_named(self):
+        (self.root / "work" / "other" / ".harness").mkdir(parents=True)
+        (self.root / "work" / "plain").mkdir()
+        (self.root / "talk" / "game").mkdir(parents=True)
+        (self.root / "talk" / "Documents").mkdir()
+        (self.root / "talk" / ".state").mkdir()
+        found = {item["key"]: item["text"] for item in doctor.check_registry()}
+        self.assertTrue(found["registry-apps"].endswith(": other."))
+        self.assertTrue(found["registry-notes"].endswith(": Documents."))
+
+    def test_a_sync_that_keeps_rewriting_is_reported(self):
+        log = self.root / "registry-log" / "sync.jsonl"
+        log.parent.mkdir()
+        log.write_text("".join(json.dumps({"changed": changed}) + "\n" for changed in (1014, 2, 3, 1015)))
+        self.assertEqual(doctor.check_sync(), [])
+        with open(log, "a") as handle:
+            handle.write(json.dumps({"changed": 1013}) + "\nnot json\n")
+        self.assertEqual([item["key"] for item in doctor.check_sync()], ["sync-repeats"])
+
+    def test_a_project_pinned_to_an_older_plugin_is_named(self):
+        (self.claude / "plugins").mkdir()
+        (self.claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {
+            "engineering-workflow@engineering-workflow": [
+                {"scope": "user", "version": "0.6.59"},
+                {"scope": "project", "version": "0.6.6", "projectPath": str(self.app)},
+                {"scope": "project", "version": "0.6.4", "projectPath": str(self.root / "gone")}],
+            "other@x": [{"scope": "project", "version": "0.1.0", "projectPath": str(self.app)}]}}))
+        found = doctor.check_plugins()
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0]["text"].endswith(": game 0.6.6."))
+
+    def test_the_hook_runs_once_a_day_and_posts_the_board_file_and_notices(self):
+        (self.root / "talk" / "Documents").mkdir(parents=True)
+        self.assertEqual([item["key"] for item in doctor.hook(NOW)], ["registry-notes"])
+        saved = json.loads((self.root / "boards" / "checks.json").read_text(encoding="utf-8"))
+        self.assertEqual((saved["at"], len(saved["findings"])), (NOW, 1))
+        posted = [row["text"] for row in notices.load_all()]
+        self.assertEqual(len(posted), 1)
+        self.assertTrue(posted[0].startswith("HARNESS CHECK: Conversation notes are saved under names"))
+        self.assertEqual(doctor.hook(NOW + 3600), [])
+        self.assertEqual(len(doctor.hook(NOW + 21 * 3600)), 1)
+        self.assertEqual(len(notices.load_all()), 1)
+
+    def test_one_failing_check_does_not_hide_the_others(self):
+        (self.root / "talk" / "Documents").mkdir(parents=True)
+        with mock.patch.object(doctor, "check_sync", side_effect=RuntimeError("boom")):
+            self.assertEqual(self.keys(), ["registry-notes", "check-failed"])
+
+
+class BoardChecksTests(unittest.TestCase):
+    def test_the_overview_lists_findings_above_the_projects_and_ignores_a_broken_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "checks.json"
+            path.write_text(json.dumps({"at": 1, "findings": [{"key": "k", "text": "Notes <b>lost</b>", "fix": "Read the log."},
+                                                                {"key": "bad"}, "junk"]}))
+            rows = board.check_rows(folder)
+            self.assertEqual(rows, [{"text": "Notes <b>lost</b>", "fix": "Read the log."}])
+            page = board.overview([], "ko", checks=rows)
+            self.assertIn("하네스 점검 1", page)
+            self.assertIn("Notes &lt;b&gt;lost&lt;/b&gt;", page)
+            self.assertLess(page.index('id="checks"'), page.index("</header>") + 400)
+            path.write_text("[1, 2")
+            self.assertEqual(board.check_rows(folder), [])
+        self.assertNotIn('id="checks"', board.overview([], "ko"))
+
+
+if __name__ == "__main__":
+    unittest.main()

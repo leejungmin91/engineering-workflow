@@ -37,7 +37,8 @@ class TalkSaveTests(unittest.TestCase):
         config = self.root / "registry.json"
         config.write_text(json.dumps({"apps": [{"name": "game", "path": str(self.project)}]}))
         patcher = mock.patch.dict("os.environ", {"HARNESS_TALK": str(self.root / "talk"),
-                                                 "HARNESS_REGISTRY_CONFIG": str(config)})
+                                                 "HARNESS_REGISTRY_CONFIG": str(config),
+                                                 "HARNESS_HOOK_LOG": str(self.root / "hook-log")})
         patcher.start()
         self.addCleanup(patcher.stop)
         talk_save.os.environ.pop("CLAUDE_PROJECT_DIR", None)
@@ -184,6 +185,42 @@ class TalkSaveTests(unittest.TestCase):
         self.append(user("hello"))
         self.assertEqual(talk_save.save(self.event("Stop"), NOW), [])
         self.assertFalse((self.root / "talk").exists())
+
+    def runs(self):
+        path = self.root / "hook-log" / "talk_save.jsonl"
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+    def test_a_different_session_id_still_saves_under_the_transcript_name(self):
+        self.append(user("이어받은 세션에서 한 말"), reply("네."))
+        other = "11111111-2222-3333-4444-555555555555"
+        written = talk_save.save(dict(self.event(), session_id=other), NOW)
+        self.assertEqual(len(written), 1)
+        self.assertIn(f"session: {SESSION}", written[0].read_text(encoding="utf-8"))
+        self.assertEqual(talk_save.save(dict(self.event(), session_id=other), NOW), [])
+        first, second = self.runs()
+        self.assertEqual(first["result"], "saved, session id differed from the transcript name")
+        self.assertEqual((first["notes"], first["session"], first["transcript"]), (1, other, f"{SESSION}.jsonl"))
+        self.assertEqual(second["result"], "nothing new, session id differed from the transcript name")
+
+    def test_every_run_is_logged_with_its_reason_and_without_the_words(self):
+        self.append(user("비밀스러운 말"), reply("비밀스러운 답"))
+        talk_save.save(self.event("Stop"), NOW)
+        talk_save.save(dict(self.event(), transcript_path=str(self.root / "projects" / "notes.jsonl")), NOW)
+        talk_save.save(self.event(), NOW)
+        with mock.patch.object(talk_save, "read_from", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                talk_save.save(self.event(), NOW)
+        self.assertEqual([row["result"] for row in self.runs()],
+                         ["skipped: not a save event", "skipped: transcript is not a session file", "saved", "error: RuntimeError"])
+        text = (self.root / "hook-log" / "talk_save.jsonl").read_text(encoding="utf-8")
+        self.assertNotIn("비밀", text)
+        self.assertNotIn(str(self.root), text)
+
+    def test_the_run_log_keeps_only_the_newest_rows(self):
+        with mock.patch.object(talk_save, "LOG_ROWS", 3):
+            for _ in range(5):
+                talk_save.save(self.event("Stop"), NOW)
+        self.assertEqual(len(self.runs()), 3)
 
     def test_unknown_folder_uses_its_name(self):
         self.append(user("밖에서 한 말"))
