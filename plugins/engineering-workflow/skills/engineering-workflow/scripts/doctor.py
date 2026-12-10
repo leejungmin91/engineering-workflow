@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import notices
 import talk_save
+import token_cost
 
 DAYS = 7
 RUN_DAYS = 3
@@ -273,6 +274,10 @@ def hook(now=None):
             return []
         found = run(now, repair=True)
         write(found, now, hooked=True)
+        try:
+            token_cost.hook()
+        except Exception:
+            pass
     for item in found:
         try:
             notices.add(f"HARNESS CHECK: {item['text']} {item['fix']}", NOTICE_DAYS, None, now)

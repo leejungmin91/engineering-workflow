@@ -38,7 +38,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "later": "Later", "laterNote": "On hold. Remove \"later\" from the board to move it back up.", "registry": "Registry: graph, judge, models, connection", "checks": "Harness checks", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "later": "Later", "laterNote": "On hold. Remove \"later\" from the board to move it back up.", "registry": "Registry: graph, judge, models, connection", "checks": "Harness checks", "tokens": "Tokens", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -51,7 +51,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "later": "추후 진행", "laterNote": "잠시 멈춘 프로젝트예요. 보드에서 \"later\"를 지우면 위로 올라가요.", "registry": "등록부: 그래프, 판단, 모델, 연결", "checks": "하네스 점검", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "later": "추후 진행", "laterNote": "잠시 멈춘 프로젝트예요. 보드에서 \"later\"를 지우면 위로 올라가요.", "registry": "등록부: 그래프, 판단, 모델, 연결", "checks": "하네스 점검", "tokens": "토큰", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -1114,6 +1114,14 @@ def candidate_text(value, limit):
     return kept.encode("utf-8", "replace").decode("utf-8").strip()[:limit]
 
 
+def token_page(folder, lang):
+    try:
+        import token_cost
+        return token_cost.render(folder, lang)
+    except Exception:
+        return False
+
+
 def check_rows(folder):
     try:
         data = json.loads((Path(folder) / CHECKS).read_text(encoding="utf-8"))
@@ -1168,7 +1176,7 @@ def candidate_rows(folder):
     return rows
 
 
-def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=()):
+def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(), tokens=False):
     words = LABELS[lang]
     esc = html.escape
 
@@ -1207,6 +1215,8 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=())
         table += (f"<section id=\"later\"><h2>{esc(words['later'])} {len(parked)}"
                   f"<span class=\"meta\">{esc(words['laterNote'])}</span></h2>{grid(parked)}</section>")
     link = f"<a class=\"chip\" href=\"registry.html\">{esc(words['registry'])}</a>" if registry else ""
+    if tokens:
+        link += f"<a class=\"chip\" href=\"tokens.html\">{esc(words['tokens'])}</a>"
     ideas = ""
     if candidates:
         lines = []
@@ -1364,7 +1374,7 @@ def publish(board_path, root=None, out=None):
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             continue
     content = overview(entries, board["lang"], registry=(folder / "registry.html").is_file(), candidates=candidate_rows(folder),
-                       checks=check_rows(folder))
+                       checks=check_rows(folder), tokens=token_page(folder, board["lang"]))
     with open(folder / ".overview.lock", "w") as guard:
         if fcntl:
             fcntl.flock(guard, fcntl.LOCK_EX)

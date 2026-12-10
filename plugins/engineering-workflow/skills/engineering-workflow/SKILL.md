@@ -41,7 +41,7 @@ Use project instructions, established tools, and the permissions already granted
 ## Harness and task graph
 
 - Before editing, define the expected result, change scope, and required checks. Find commands in the current project's instructions, CI, and scripts. Reuse existing code and tools, preserve unrelated changes, and keep the diff focused.
-- For a behavior change, check the intended result and regressions. For a failure, reproduce it with the smallest useful input. Compare with the baseline when it helps isolate the cause. Evaluate workflow changes against the same case before and after.
+- For a behavior change, check the intended result and regressions. For a failure, reproduce it with the smallest useful input. Compare with the baseline when it helps isolate the cause. Evaluate workflow changes against the same case before and after. For a change to the harness itself, compare the [token cost](references/token-cost.md) before and after.
 - For UI changes, follow project design, accessibility, and viewport requirements. Exercise the affected flow when the environment allows it. Record checks you could not run.
 - When the user calls a design awkward, research how well-known products solve it and cite the sources. Build one sample on the common pattern and show it before rolling the approach out. Give image tools a specific visual brief. Do not prescribe the current layout in the brief, and keep open exploration for the strongest model.
 - When steps have dependencies, record their IDs, prerequisites, scope, deliverables, and pass conditions. Distinguish references and tested contracts from hypotheses. Check unverified assumptions before removing, parallelizing, or deploying work.

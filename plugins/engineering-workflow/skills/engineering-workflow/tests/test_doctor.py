@@ -45,6 +45,7 @@ class DoctorTests(unittest.TestCase):
             "HARNESS_TALK": str(self.root / "talk"), "HARNESS_HOOK_LOG": str(self.root / "hook-log"),
             "HARNESS_REGISTRY_CONFIG": str(self.config), "HARNESS_REGISTRY_LOG": str(self.root / "registry-log"),
             "HARNESS_BOARD_HOME": str(self.root / "boards"), "HARNESS_NOTICES": str(self.root / "notices"),
+            "HARNESS_TOKEN_COST": str(self.root / "token-cost"),
             "CLAUDE_CONFIG_DIR": str(self.claude)})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -143,6 +144,13 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(doctor.last_run(), NOW)
         self.assertEqual(len(doctor.hook(NOW + 21 * 3600)), 1)
         self.assertEqual(len(notices.load_all()), 1)
+
+    def test_the_hook_also_measures_token_cost_for_the_board(self):
+        self.lines(user("하나"), {"type": "assistant", "timestamp": "2026-12-09T01:00:05Z", "message": {
+            "id": "m1", "role": "assistant", "content": [], "usage": {"input_tokens": 10, "output_tokens": 2}}})
+        doctor.hook(self.now())
+        data = json.loads((self.root / "boards" / "tokens.json").read_text(encoding="utf-8"))
+        self.assertEqual((data["days"][0]["prompts"], data["days"][0]["cost"], data["apps"][0]["app"]), (1, 20, "game"))
 
     @unittest.skipUnless(doctor.fcntl, "no file locks on this system")
     def test_a_second_hook_does_not_run_while_one_is_checking(self):
