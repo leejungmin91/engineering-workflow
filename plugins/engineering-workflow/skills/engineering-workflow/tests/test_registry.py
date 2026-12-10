@@ -179,6 +179,19 @@ class LiveTests(unittest.TestCase):
     def ids(self, rows):
         return [row["id"] for row in rows]
 
+    def test_files_stored_with_an_earlier_scanner_hash_are_not_synced_again(self):
+        config = json.loads(self.config.read_text(encoding="utf-8"))
+        scanned = registry.registry_scan.scan(config)["files"]
+        earlier = {path: entry["accept"][0] for path, entry in scanned.items() if entry.get("accept")}
+        self.assertGreater(len(earlier), 3)
+        for path, old in earlier.items():
+            self.store.run(f"MATCH (f:{self.store.file} {{path: $path}}) SET f.hash = $hash", path=path, hash=old)
+        again = registry.refresh(self.store, str(self.config))
+        self.assertEqual((again["changed"], again["removed"]), ([], []))
+        first = sorted(earlier)[0]
+        self.store.run(f"MATCH (f:{self.store.file} {{path: $path}}) SET f.hash = 'another'", path=first)
+        self.assertEqual(registry.refresh(self.store, str(self.config))["changed"], [first])
+
     def test_sync_writes_only_what_changed(self):
         self.assertEqual(len(self.report["changed"]), self.report["files"])
         again = registry.refresh(self.store, str(self.config))
