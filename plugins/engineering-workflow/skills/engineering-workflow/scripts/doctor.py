@@ -20,7 +20,7 @@ DAYS = 7
 RUN_DAYS = 3
 MARK = '"isCompactSummary"'
 HELD_BACK = 2
-SYNC_ROWS = 50
+SYNC_ROWS = 10
 SYNC_CHANGED = 200
 SYNC_TIMES = 3
 REPEAT = 20 * 3600
@@ -192,7 +192,7 @@ def check_sync(now):
         return []
     return [{"key": "sync-repeats",
              "text": f"The graph sync keeps rewriting more than {SYNC_CHANGED} files at a time, "
-                     f"at least {SYNC_TIMES} times in the last {RUN_DAYS} days.",
+                     f"at least {SYNC_TIMES} times in its last {SYNC_ROWS} logged runs.",
              "fix": "Sessions on different plugin versions may be undoing each other; restart old sessions, then read registry-log/sync.jsonl."}]
 
 
