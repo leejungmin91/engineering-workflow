@@ -242,5 +242,37 @@ class TalkSaveTests(unittest.TestCase):
         self.assertEqual(registry_talk.files(dict(config, talk=None)), {})
         self.assertEqual(registry_talk.files(dict(config, apps=[])), {})
 
+    def test_notes_from_a_folder_outside_the_registry_are_indexed_without_an_app(self):
+        self.append(user("앱 밖에서 물어본 말"), reply("답."))
+        talk_save.save(dict(self.event(), cwd=str(self.root / "Documents")), NOW)
+        (self.root / "talk" / ".state" / "x.md").write_text("---\nid: x\n---\n")
+        (self.root / "talk" / "bad name").mkdir()
+        (self.root / "talk" / "bad name" / "y.md").write_text("---\nid: y\n---\n")
+        config = {"apps": [{"name": "game", "path": str(self.project)}], "talk": str(self.root / "talk")}
+        found = registry_talk.files(config)
+        self.assertEqual(len(found), 1)
+        entry = next(iter(found.values()))
+        self.assertTrue(entry["nodes"][0]["id"].startswith("talk:Documents/"))
+        self.assertIn("앱 밖에서 물어본 말", entry["nodes"][0]["text"])
+        self.assertEqual((entry["links"], entry["accept"]), ([], []))
+
+    def test_a_note_hashed_by_the_earlier_reader_is_not_synced_again(self):
+        import registry_neo4j
+        self.append(user("저장 서버 필요할까"), reply("Firebase를 권합니다."))
+        talk_save.save(self.event(), NOW)
+        config = {"apps": [{"name": "game", "path": str(self.project)}], "talk": str(self.root / "talk")}
+        entry = next(iter(registry_talk.files(config).values()))
+        self.assertTrue(registry_talk.READER.startswith("talk-"))
+        with mock.patch.object(registry_talk, "READER", registry_talk.EARLIER[0]):
+            earlier = next(iter(registry_talk.files(config).values()))["hash"]
+        self.assertEqual(entry["accept"], [earlier])
+        self.assertNotEqual(entry["hash"], earlier)
+        self.assertFalse(registry_neo4j.stale(entry, earlier))
+        self.assertFalse(registry_neo4j.stale(entry, entry["hash"]))
+        self.assertTrue(registry_neo4j.stale(entry, "some other hash"))
+        self.assertTrue(registry_neo4j.stale(entry, None))
+        self.assertTrue(registry_neo4j.stale({"hash": "a", "accept": "ab"}, "b"))
+        self.assertFalse(registry_neo4j.stale({"hash": "a", "error": "x"}, "b"))
+
 if __name__ == "__main__":
     unittest.main()

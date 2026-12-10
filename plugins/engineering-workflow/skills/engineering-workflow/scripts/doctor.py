@@ -2,7 +2,6 @@ import argparse
 import json
 import os
 import sys
-import re
 import time
 
 try:
@@ -28,6 +27,7 @@ REPEAT = 20 * 3600
 NOTICE_DAYS = 2
 MAX_LISTED = 5
 FILE = "checks.json"
+PIN_GAP = 10
 
 
 def boards():
@@ -170,17 +170,6 @@ def check_registry():
                       "text": "Projects with a .harness folder are not in the registry, so their records are never offered: "
                               + ", ".join(missing[:MAX_LISTED]) + ".",
                       "fix": "Add them to apps in ~/.config/engineering-workflow/registry.json, then run registry.py sync."})
-    names = {re.sub(r"[^\w.-]+", "-", name).strip("-.") for name, _ in apps} | {"unknown"}
-    try:
-        folders = sorted(item.name for item in talk_save.root().iterdir() if item.is_dir() and not item.name.startswith("."))
-    except OSError:
-        folders = []
-    loose = [name for name in folders if name not in names]
-    if loose:
-        found.append({"key": "registry-notes", "names": ", ".join(loose[:MAX_LISTED]),
-                      "text": "Conversation notes are saved under names the registry does not index: "
-                              + ", ".join(loose[:MAX_LISTED]) + ".",
-                      "fix": "Register the folder those sessions run in, or move the notes under a registered app."})
     return found
 
 
@@ -211,6 +200,12 @@ def version_key(text):
     return tuple(int(part) if part.isdigit() else 0 for part in str(text).split("."))
 
 
+def behind(pinned, newest):
+    if pinned[:-1] != newest[:-1] or len(pinned) != len(newest):
+        return pinned < newest
+    return newest[-1] - pinned[-1] >= PIN_GAP
+
+
 def check_plugins():
     old = []
     for base in config_dirs():
@@ -226,7 +221,7 @@ def check_plugins():
             newest = max((version_key(row["version"]) for row in rows), default=None)
             for row in rows:
                 place = row.get("projectPath")
-                if isinstance(place, str) and Path(place).is_dir() and version_key(row["version"]) < newest:
+                if isinstance(place, str) and Path(place).is_dir() and behind(version_key(row["version"]), newest):
                     old.append(f"{Path(place).name} {row['version']}")
     if not old:
         return []

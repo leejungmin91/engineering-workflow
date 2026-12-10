@@ -40,7 +40,9 @@ HISTORY_CAP = 100000
 CACHE = Path.home() / ".cache" / "engineering-workflow" / "registry-history"
 TEXT_LIMIT = 1500
 TRAILER = re.compile(r"^(?:Co-Authored-By|Signed-off-by|Reviewed-by|Change-Id):.*$", re.IGNORECASE | re.MULTILINE)
-SCANNER = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+SCANNER = "scan-2026-12-10"
+EARLIER = ("cde9f7949b94d8d83ae1eebd012fe4c4dd252de49755535181810bea55236ab3",
+           "48873873a1a118faf06456bdea3c84a17d111392aec3254df3116e046dd6804f")
 SESSION_LINE = re.compile(r"([A-Za-z][\w-]{0,30}):\s+(.+)")
 SESSION_ID = re.compile(r"session_id=([0-9a-fA-F-]{8,})")
 LANE = re.compile(r"lane\s*(\d+)", re.IGNORECASE)
@@ -665,8 +667,9 @@ def history(name, root, settings, deadline):
     files = {}
     for month, found in sorted(buckets.items()):
         nodes, links = [item for item, _ in found], [item for _, item in found]
-        stamp = json.dumps([nodes, links, SCANNER], sort_keys=True, ensure_ascii=False).encode("utf-8")
-        files[f"git:{name}/{month}"] = {"kind": "commits", "hash": hashlib.sha256(stamp).hexdigest(),
+        stamps = [hashlib.sha256(json.dumps([nodes, links, scanner], sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+                  for scanner in (SCANNER, *EARLIER)]
+        files[f"git:{name}/{month}"] = {"kind": "commits", "hash": stamps[0], "accept": stamps[1:],
                                          "nodes": nodes, "links": links}
     return files
 
@@ -728,8 +731,9 @@ def scan(config):
         try:
             raw = path.read_bytes()
             scope = {key: sorted(value) if isinstance(value, list) else value for key, value in origin.items()}
-            entry["hash"] = hashlib.sha256(
-                raw + json.dumps([kind, scope, SCANNER], sort_keys=True).encode("utf-8")).hexdigest()
+            entry["hash"], *entry["accept"] = [hashlib.sha256(
+                raw + json.dumps([kind, scope, scanner], sort_keys=True).encode("utf-8")).hexdigest()
+                for scanner in (SCANNER, *EARLIER)]
             entry["nodes"], entry["links"] = READERS[kind](raw.decode("utf-8"), origin)
             for item in entry["nodes"]:
                 if item["id"].split(":")[0] in ("skill", "record", "asset") and "path" not in item:
@@ -753,7 +757,8 @@ def scan(config):
             if named.get(folder, item["to"]) != item["to"] and f"skill:{folder}" not in named.values():
                 moved[item["to"]] = item["to"] = named[folder]
         if moved:
-            entry["hash"] = hashlib.sha256((entry["hash"] + json.dumps(moved, sort_keys=True)).encode("utf-8")).hexdigest()
+            entry["hash"], *entry["accept"] = [hashlib.sha256((old + json.dumps(moved, sort_keys=True)).encode("utf-8")).hexdigest()
+                                               for old in (entry["hash"], *entry.get("accept", []))]
     return {"files": files}
 
 

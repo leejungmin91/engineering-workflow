@@ -213,6 +213,12 @@ def drop(store):
     store.run(f"MATCH (n) WHERE n:{store.node} OR n:{store.file} DETACH DELETE n")
 
 
+def stale(entry, known):
+    if entry.get("error"):
+        return False
+    return known not in (entry["hash"], *(entry["accept"] if isinstance(entry.get("accept"), list) else ()))
+
+
 def sync(store, scanned, rebuild=False, limit=None):
     prepare(store)
     if rebuild:
@@ -221,7 +227,7 @@ def sync(store, scanned, rebuild=False, limit=None):
     known = {row["path"]: row["hash"] for row in store.run(f"MATCH (f:{f}) RETURN f.path AS path, f.hash AS hash")}
     files = checked(scanned["files"])
     skipped = [path for path, entry in files.items() if entry.get("error")]
-    changed = [path for path, entry in files.items() if not entry.get("error") and known.get(path) != entry["hash"]]
+    changed = [path for path, entry in files.items() if stale(entry, known.get(path))]
     removed = [path for path in known if path not in files]
     too_many = limit is not None and len(changed) + len(removed) > limit
     if not rebuild and (too_many or len(removed) > max(REMOVAL_FLOOR, len(known) * REMOVAL_SHARE)

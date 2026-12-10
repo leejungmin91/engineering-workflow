@@ -1101,7 +1101,6 @@ CHECK_KO = {
     "talk-runs": ("대화 저장 훅이 최근에 저장하지 못했어요: {names}.", "~/.cache/engineering-workflow/hook-log/talk_save.jsonl을 보세요."),
     "registry-apps": (".harness가 있는데 등록부에 없어서 기록이 검색되지 않는 프로젝트: {names}.",
                       "~/.config/engineering-workflow/registry.json의 apps에 넣고 registry.py sync를 돌리세요."),
-    "registry-notes": ("등록되지 않은 이름으로 저장된 대화 메모 폴더: {names}.", "그 세션이 도는 폴더를 등록하거나 메모를 등록된 앱 아래로 옮기세요."),
     "sync-repeats": ("그래프 동기화가 많은 파일을 계속 다시 쓰고 있어요.", "버전이 다른 세션이 서로 덮어쓰는 것일 수 있어요. 오래된 세션을 재시작하세요."),
     "plugin-pins": ("옛 버전 Engineering Workflow에 고정된 프로젝트: {names}.",
                     "그 프로젝트에서: claude plugin update engineering-workflow@engineering-workflow --scope project"),

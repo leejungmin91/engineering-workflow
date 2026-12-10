@@ -93,17 +93,12 @@ class DoctorTests(unittest.TestCase):
     def test_projects_and_notes_outside_the_registry_are_named(self):
         (self.root / "work" / "other" / ".harness").mkdir(parents=True)
         (self.root / "work" / "plain").mkdir()
-        (self.root / "talk" / "game").mkdir(parents=True)
-        (self.root / "talk" / "Documents").mkdir()
-        (self.root / "talk" / ".state").mkdir()
-        (self.root / "talk" / "unknown").mkdir()
-        (self.root / "talk" / "My-Game").mkdir()
         (self.root / "work" / "my game" / ".harness").mkdir(parents=True)
         self.config.write_text(json.dumps({"apps": [{"name": "game", "path": str(self.app)},
                                                     {"name": "My Game", "path": str(self.root / "work" / "my game")}]}))
         found = {item["key"]: item["text"] for item in doctor.check_registry()}
         self.assertTrue(found["registry-apps"].endswith(": other."))
-        self.assertTrue(found["registry-notes"].endswith(": Documents."))
+        self.assertEqual(list(found), ["registry-apps"])
 
     def test_a_sync_that_keeps_rewriting_is_reported(self):
         log = self.root / "registry-log" / "sync.jsonl"
@@ -129,15 +124,19 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertTrue(found[0]["text"].endswith(": game 0.6.6."))
         self.assertEqual(found[0]["names"], "game 0.6.6")
+        self.assertTrue(doctor.behind((0, 6, 49), (0, 6, 59)))
+        self.assertFalse(doctor.behind((0, 6, 50), (0, 6, 59)))
+        self.assertTrue(doctor.behind((0, 5, 99), (0, 6, 0)))
+        self.assertFalse(doctor.behind((0, 6, 59), (0, 6, 59)))
 
     def test_the_hook_runs_once_a_day_and_posts_the_board_file_and_notices(self):
-        (self.root / "talk" / "Documents").mkdir(parents=True)
-        self.assertEqual([item["key"] for item in doctor.hook(NOW)], ["registry-notes"])
+        (self.root / "work" / "other" / ".harness").mkdir(parents=True)
+        self.assertEqual([item["key"] for item in doctor.hook(NOW)], ["registry-apps"])
         saved = json.loads((self.root / "boards" / "checks.json").read_text(encoding="utf-8"))
         self.assertEqual((saved["at"], saved["hook_at"], len(saved["findings"])), (NOW, NOW, 1))
         posted = [row["text"] for row in notices.load_all()]
         self.assertEqual(len(posted), 1)
-        self.assertTrue(posted[0].startswith("HARNESS CHECK: Conversation notes are saved under names"))
+        self.assertTrue(posted[0].startswith("HARNESS CHECK: Projects with a .harness folder are not in the registry"))
         self.assertEqual(doctor.hook(NOW + 3600), [])
         doctor.write(doctor.run(NOW + 7200), NOW + 7200)
         self.assertEqual(doctor.last_run(), NOW)
@@ -146,7 +145,7 @@ class DoctorTests(unittest.TestCase):
 
     @unittest.skipUnless(doctor.fcntl, "no file locks on this system")
     def test_a_second_hook_does_not_run_while_one_is_checking(self):
-        (self.root / "talk" / "Documents").mkdir(parents=True)
+        (self.root / "work" / "other" / ".harness").mkdir(parents=True)
         (self.root / "boards").mkdir()
         with open(self.root / "boards" / ".checks.lock", "w") as held:
             doctor.fcntl.flock(held, doctor.fcntl.LOCK_EX)
@@ -171,9 +170,9 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual((text.count("): 아직 답이 없는 말"), text.count("답: 이제 답")), (1, 1))
 
     def test_one_failing_check_does_not_hide_the_others(self):
-        (self.root / "talk" / "Documents").mkdir(parents=True)
+        (self.root / "work" / "other" / ".harness").mkdir(parents=True)
         with mock.patch.object(doctor, "check_sync", side_effect=RuntimeError("boom")):
-            self.assertEqual(self.keys(), ["registry-notes", "check-failed"])
+            self.assertEqual(self.keys(), ["registry-apps", "check-failed"])
 
 
 class BoardChecksTests(unittest.TestCase):

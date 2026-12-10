@@ -537,6 +537,19 @@ class ScanTests(unittest.TestCase):
             after, _, _ = self.facts()
         self.assertFalse([path for path in before if path != "config:apps" and before[path]["hash"] == after[path]["hash"]])
 
+    def test_hashes_written_by_earlier_scanners_are_listed_as_accepted(self):
+        now, _, _ = self.facts()
+        self.assertTrue(registry_scan.SCANNER.startswith("scan-"))
+        self.assertEqual(len(registry_scan.EARLIER), 2)
+        paths = [path for path in now if path != "config:apps"]
+        self.assertTrue(paths)
+        for place, earlier in enumerate(registry_scan.EARLIER):
+            with mock.patch.object(registry_scan, "SCANNER", earlier):
+                then, _, _ = self.facts()
+            for path in paths:
+                self.assertEqual(now[path]["accept"][place], then[path]["hash"], path)
+                self.assertNotEqual(now[path]["hash"], then[path]["hash"], path)
+
     def test_hash_follows_the_reader_and_ignores_app_order(self):
         before, _, _ = self.facts()
         self.config["apps"].reverse()

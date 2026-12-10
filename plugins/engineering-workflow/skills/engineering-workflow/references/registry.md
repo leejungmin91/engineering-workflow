@@ -134,7 +134,7 @@ The store uses the HTTP query API and the standard library only.
 
 A long session is summarised when its context fills, and what was said but never written to a record, the board, or `WORKING.md` fades from it. The plugin's `PreCompact` and `SessionEnd` hooks run `scripts/talk_save.py`, which saves the part of the conversation not saved yet: each user message as written (system reminders, command echoes, sub-agent turns, and earlier summaries left out) and the last reply before the next message, cut to 1,500 and 1,200 characters. Notes go to `~/.cache/engineering-workflow/talk/<app>/` (`HARNESS_TALK`), split so each is under the index's 4,000-character body limit, and never into a repository. A note's app is the registry app whose folder holds the session's working directory, otherwise the folder's name. The first save of a session reads at most the last 50 MB of its transcript.
 
-With `talk` in the config, `scripts/registry_talk.py` reads the notes of listed apps as `talk` nodes (outside the main scanner, so sessions on older plugin versions do not rewrite the whole graph), and the prompt hook offers them so a later or summarised session can find what the user said. Up to three notes are offered to the judge apart from the six skills, rules, and records, so they never push a skill out; only the judge picks notes, the local fallback never attaches them. They are local files and reach the judge (Jev) only as candidate text.
+With `talk` in the config, `scripts/registry_talk.py` reads the notes of listed apps as `talk` nodes, and the notes of any other folder under the notes folder as `talk` nodes with no app (outside the main scanner, so sessions on older plugin versions do not rewrite the whole graph), and the prompt hook offers them so a later or summarised session can find what the user said. Up to three notes are offered to the judge apart from the six skills, rules, and records, so they never push a skill out; only the judge picks notes, the local fallback never attaches them. They are local files and reach the judge (Jev) only as candidate text.
 
 ## Korean and English
 
@@ -168,3 +168,7 @@ python3 scripts/registry.py sync --rebuild
 This is word matching, not meaning. Two phrasings with no word in common do not find each other. Add the missing word to the glossary or to a skill's keywords when a search misses.
 
 The store tests need a server and run with `HARNESS_NEO4J_TEST=1`. They write under their own label and leave the real graph alone. CI runs only the tests that need no server.
+
+## Scanner versions
+
+Each file's stored hash mixes in `SCANNER` (`registry_scan.py`) or `READER` (`registry_talk.py`), a fixed string, so a change to how files are read makes every file sync again. Sessions keep the plugin version they started with, so two versions can be syncing at once. To keep them from rewriting each other's files in turn, each entry also lists in `accept` the hashes the values in `EARLIER` would have produced, and a stored hash that matches any of them counts as unchanged. When a change alters what the scanner writes, give `SCANNER` a new string; add the old one to `EARLIER` only when what it wrote is still acceptable. Do not derive either value from the file's own contents again.
