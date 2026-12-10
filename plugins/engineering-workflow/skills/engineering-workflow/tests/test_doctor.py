@@ -82,7 +82,8 @@ class DoctorTests(unittest.TestCase):
     def test_save_hook_errors_are_reported_but_other_events_are_not(self):
         log = self.root / "hook-log" / "talk_save.jsonl"
         log.parent.mkdir()
-        log.write_text(json.dumps({"at": "2026-12-09T10:00:00", "result": "skipped: not a save event"}) + "\n")
+        log.write_text(json.dumps({"at": "2026-12-09T10:00:00", "result": "skipped: not a save event"}) + "\n"
+                       + json.dumps({"at": "2026-12-09T10:00:00", "result": "skipped: transcript is missing"}) + "\n")
         stamp = doctor.datetime.fromisoformat("2026-12-09T10:00:00").timestamp() + 3600
         self.assertEqual(doctor.check_runs(stamp), [])
         with open(log, "a") as handle:

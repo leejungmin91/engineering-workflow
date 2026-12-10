@@ -28,6 +28,7 @@ NOTICE_DAYS = 2
 MAX_LISTED = 5
 FILE = "checks.json"
 PIN_GAP = 10
+QUIET = ("skipped: not a save event", "skipped: transcript is missing")
 
 
 def boards():
@@ -136,7 +137,7 @@ def check_runs(now):
             continue
         result = str(row.get("result", ""))
         if now - at < RUN_DAYS * 86400 and (result.startswith("error") or (
-                result.startswith("skipped") and result != "skipped: not a save event")):
+                result.startswith("skipped") and result not in QUIET)):
             counts[result] = counts.get(result, 0) + 1
     if not counts:
         return []
