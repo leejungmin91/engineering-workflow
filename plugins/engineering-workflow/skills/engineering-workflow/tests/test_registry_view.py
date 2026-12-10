@@ -200,6 +200,35 @@ class LoadTests(unittest.TestCase):
         source = view.PAGE[view.PAGE.index("function size()"):view.PAGE.index("function draw()")]
         self.assertIn("last = ''", source)
 
+    @unittest.skipUnless(CHROME.is_file(), "Google Chrome is not installed")
+    def test_the_tokens_link_shows_only_when_the_page_exists(self):
+        import functools
+        import http.server
+        import subprocess
+        import threading
+        seen = []
+        for present in (False, True):
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / "registry.html").write_text(judge_page([]), encoding="utf-8")
+                if present:
+                    (Path(folder) / "tokens.html").write_text("<p>t</p>", encoding="utf-8")
+                quiet = type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *args: None})
+                handler = functools.partial(quiet, directory=folder)
+                server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+                try:
+                    result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
+                                             "--virtual-time-budget=5000", "--dump-dom",
+                                             f"http://127.0.0.1:{server.server_address[1]}/registry.html"],
+                                            capture_output=True, text=True, timeout=120)
+                finally:
+                    server.shutdown()
+                    server.server_close()
+            found = re.search(r'<a href="tokens.html" id="tokens"( hidden="")?>', result.stdout)
+            self.assertIsNotNone(found, result.stderr[-300:])
+            seen.append(found.group(1) is None)
+        self.assertEqual(seen, [False, True])
+
     def test_the_page_reloads_only_when_the_file_changed(self):
         self.assertIn("changed().then(c => { if (c) { keep(); location.reload(); } })", view.PAGE)
         self.assertNotIn("!query) location.reload()", view.PAGE)

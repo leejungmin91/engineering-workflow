@@ -57,7 +57,7 @@ WORDS = {
         "version": "Version", "browser": "Neo4j Browser on this machine", "remote": "From another machine",
         "remoteText": "The server listens on this machine only. Open a tunnel over SSH, then use the addresses as if they were local:",
         "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it checks every minute and reloads when the file changed.",
-        "boards": "All boards",
+        "boards": "All boards", "tokens": "Tokens",
         "ovTitle": "At a glance", "ovKeep": "Kept", "ovUse": "Each prompt", "ovSync": "sync, changed files only",
         "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before summary, at end",
         "oRec": "Work records", "oRecD": "when a task ends", "oSkill": "Skills, rules", "oSkillD": "read from files",
@@ -102,7 +102,7 @@ WORDS = {
         "version": "버전", "browser": "이 기기의 Neo4j Browser", "remote": "다른 기기에서",
         "remoteText": "서버는 이 기기에서만 듣습니다. SSH로 터널을 연 뒤, 아래 주소를 이 기기에서처럼 씁니다:",
         "drawn": "{at}에 그렸습니다. registry_view.py가 다시 그리고, 페이지는 1분마다 확인해 바뀌었을 때만 다시 읽습니다.",
-        "boards": "전체 보드",
+        "boards": "전체 보드", "tokens": "토큰",
         "ovTitle": "한눈에 보기", "ovKeep": "쌓기", "ovUse": "질문마다", "ovSync": "바뀐 파일만 동기화",
         "ovSave": "끝나면 저장", "oTalk": "대화 메모", "oTalkD": "요약 직전 · 세션 끝",
         "oRec": "작업 기록", "oRecD": "작업이 끝날 때", "oSkill": "스킬 · 규칙", "oSkillD": "파일 그대로",
@@ -334,7 +334,8 @@ const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => esc(o[k]));
 const tabs = ['graph', 'shape', 'judge', 'models', 'connect'];
 const nav = document.querySelector('nav');
 const saved = (() => { try { return JSON.parse(sessionStorage.getItem('registry-view') || '{}'); } catch (e) { return {}; } })();
-nav.innerHTML = tabs.map(t => `<button role="tab" data-tab="${t}" aria-selected="false">${esc(W[t === 'judge' ? 'judge' : t])}</button>`).join('') + `<a href="index.html">${esc(W.boards)}</a>`;
+nav.innerHTML = tabs.map(t => `<button role="tab" data-tab="${t}" aria-selected="false">${esc(W[t === 'judge' ? 'judge' : t])}</button>`).join('') + `<a href="tokens.html" id="tokens" hidden>${esc(W.tokens)}</a><a href="index.html">${esc(W.boards)}</a>`;
+fetch('tokens.html', {method: 'HEAD', cache: 'no-store'}).then(r => { document.getElementById('tokens').hidden = !r.ok; }).catch(() => {});
 const open = t => { nav.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === t)); saved.tab = t;
   try { sessionStorage.setItem('registry-view', JSON.stringify(saved)); } catch (e) {} if (t === 'shape') wires(); };
