@@ -1114,7 +1114,8 @@ def check_rows(folder):
             break
         if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip():
             fix = item.get("fix") if isinstance(item.get("fix"), str) else ""
-            rows.append({"text": candidate_text(item["text"], 400), "fix": candidate_text(fix, 300)})
+            rows.append({"text": candidate_text(item["text"], 400), "fix": candidate_text(fix, 300),
+                         "at": data["at"] if type(data.get("at")) is int else 0})
     return rows
 
 
@@ -1204,7 +1205,7 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=())
         lines = "".join(f"<tr><td><span class=\"chip bad\">{MARKS['blocked']}</span></td><td>{esc(item['text'])}"
                         f"<div class=\"meta\">{esc(item['fix'])}</div></td></tr>" for item in checks)
         alarm = (f"<section id=\"checks\"><h2>{esc(words['checks'])} {len(checks)}"
-                 f"<span class=\"meta\">{esc(words['checksNote'])}</span></h2>"
+                 f"<span class=\"meta\">{esc(words['checksNote'])} {fresh(checks[0]['at'], words)}</span></h2>"
                  f"<div class=\"card\" style=\"padding:0\"><table><tbody>{lines}</tbody></table></div></section>")
     body = (f"<header><h1>{esc(words['all'])}</h1>{link}<span class=\"spacer\"></span>"
             f"<span class=\"meta\">{esc(words['order'])}</span></header>{alarm}{table}{ideas}")

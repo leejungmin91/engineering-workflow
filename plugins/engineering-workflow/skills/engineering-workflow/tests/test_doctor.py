@@ -95,6 +95,11 @@ class DoctorTests(unittest.TestCase):
         (self.root / "talk" / "game").mkdir(parents=True)
         (self.root / "talk" / "Documents").mkdir()
         (self.root / "talk" / ".state").mkdir()
+        (self.root / "talk" / "unknown").mkdir()
+        (self.root / "talk" / "My-Game").mkdir()
+        (self.root / "work" / "my game" / ".harness").mkdir(parents=True)
+        self.config.write_text(json.dumps({"apps": [{"name": "game", "path": str(self.app)},
+                                                    {"name": "My Game", "path": str(self.root / "work" / "my game")}]}))
         found = {item["key"]: item["text"] for item in doctor.check_registry()}
         self.assertTrue(found["registry-apps"].endswith(": other."))
         self.assertTrue(found["registry-notes"].endswith(": Documents."))
@@ -102,11 +107,14 @@ class DoctorTests(unittest.TestCase):
     def test_a_sync_that_keeps_rewriting_is_reported(self):
         log = self.root / "registry-log" / "sync.jsonl"
         log.parent.mkdir()
-        log.write_text("".join(json.dumps({"changed": changed}) + "\n" for changed in (1014, 2, 3, 1015)))
-        self.assertEqual(doctor.check_sync(), [])
+        stamp = doctor.datetime.fromisoformat("2026-12-09T10:00:00").timestamp() + 3600
+        log.write_text("".join(json.dumps({"at": "2026-12-09T10:00:00", "changed": changed}) + "\n" for changed in (1014, 2, 3, 1015))
+                       + json.dumps({"at": "2026-12-01T10:00:00", "changed": 5000}) + "\n")
+        self.assertEqual(doctor.check_sync(stamp), [])
         with open(log, "a") as handle:
-            handle.write(json.dumps({"changed": 1013}) + "\nnot json\n")
-        self.assertEqual([item["key"] for item in doctor.check_sync()], ["sync-repeats"])
+            handle.write(json.dumps({"at": "2026-12-09T10:00:00", "changed": 1013}) + "\nnot json\n")
+        self.assertEqual([item["key"] for item in doctor.check_sync(stamp)], ["sync-repeats"])
+        self.assertEqual(doctor.check_sync(stamp + 10 * 86400), [])
 
     def test_a_project_pinned_to_an_older_plugin_is_named(self):
         (self.claude / "plugins").mkdir()
@@ -124,13 +132,41 @@ class DoctorTests(unittest.TestCase):
         (self.root / "talk" / "Documents").mkdir(parents=True)
         self.assertEqual([item["key"] for item in doctor.hook(NOW)], ["registry-notes"])
         saved = json.loads((self.root / "boards" / "checks.json").read_text(encoding="utf-8"))
-        self.assertEqual((saved["at"], len(saved["findings"])), (NOW, 1))
+        self.assertEqual((saved["at"], saved["hook_at"], len(saved["findings"])), (NOW, NOW, 1))
         posted = [row["text"] for row in notices.load_all()]
         self.assertEqual(len(posted), 1)
         self.assertTrue(posted[0].startswith("HARNESS CHECK: Conversation notes are saved under names"))
         self.assertEqual(doctor.hook(NOW + 3600), [])
+        doctor.write(doctor.run(NOW + 7200), NOW + 7200)
+        self.assertEqual(doctor.last_run(), NOW)
         self.assertEqual(len(doctor.hook(NOW + 21 * 3600)), 1)
         self.assertEqual(len(notices.load_all()), 1)
+
+    @unittest.skipUnless(doctor.fcntl, "no file locks on this system")
+    def test_a_second_hook_does_not_run_while_one_is_checking(self):
+        (self.root / "talk" / "Documents").mkdir(parents=True)
+        (self.root / "boards").mkdir()
+        with open(self.root / "boards" / ".checks.lock", "w") as held:
+            doctor.fcntl.flock(held, doctor.fcntl.LOCK_EX)
+            self.assertEqual(doctor.hook(NOW), [])
+            self.assertFalse((self.root / "boards" / "checks.json").exists())
+        self.assertEqual(len(doctor.hook(NOW)), 1)
+
+    def test_the_repair_reads_a_whole_large_transcript_and_leaves_the_open_exchange(self):
+        self.lines(*[entry for number in range(12) for entry in (user(f"질문 {number}"), reply(f"답 {number}"))], summary(),
+                   user("아직 답이 없는 말"))
+        with mock.patch.object(doctor.talk_save, "FIRST_READ", 4000):
+            doctor.run(self.now(), repair=True)
+            self.assertEqual(doctor.talk_save.FIRST_READ, 4000)
+        text = "".join(path.read_text(encoding="utf-8") for path in (self.root / "talk" / "game").glob("*.md"))
+        self.assertIn("질문 0", text)
+        self.assertIn("답 11", text)
+        self.assertNotIn("아직 답이 없는 말", text)
+        self.lines(reply("이제 답"))
+        doctor.talk_save.save({"hook_event_name": "SessionEnd", "session_id": SESSION, "transcript_path": str(self.transcript),
+                               "cwd": str(self.app)}, self.now() + 5)
+        text = "".join(path.read_text(encoding="utf-8") for path in (self.root / "talk" / "game").glob("*.md"))
+        self.assertEqual((text.count("): 아직 답이 없는 말"), text.count("답: 이제 답")), (1, 1))
 
     def test_one_failing_check_does_not_hide_the_others(self):
         (self.root / "talk" / "Documents").mkdir(parents=True)
@@ -145,11 +181,14 @@ class BoardChecksTests(unittest.TestCase):
             path.write_text(json.dumps({"at": 1, "findings": [{"key": "k", "text": "Notes <b>lost</b>", "fix": "Read the log."},
                                                                 {"key": "bad"}, "junk"]}))
             rows = board.check_rows(folder)
-            self.assertEqual(rows, [{"text": "Notes <b>lost</b>", "fix": "Read the log."}])
+            self.assertEqual(rows, [{"text": "Notes <b>lost</b>", "fix": "Read the log.", "at": 1}])
             page = board.overview([], "ko", checks=rows)
             self.assertIn("하네스 점검 1", page)
             self.assertIn("Notes &lt;b&gt;lost&lt;/b&gt;", page)
-            self.assertLess(page.index('id="checks"'), page.index("</header>") + 400)
+            self.assertIn('data-at="1"', page)
+            self.assertLess(page.index('id="checks"'), page.index('class="quiet"'))
+            path.write_text(json.dumps({"at": 1, "findings": [{"text": f"n{i}", "fix": ""} for i in range(30)]}))
+            self.assertEqual(len(board.check_rows(folder)), board.CHECK_ROWS)
             path.write_text("[1, 2")
             self.assertEqual(board.check_rows(folder), [])
         self.assertNotIn('id="checks"', board.overview([], "ko"))

@@ -4,6 +4,11 @@ import re
 import sys
 import tempfile
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 from datetime import datetime
 from pathlib import Path
 
@@ -205,6 +210,21 @@ def save_offset(session, offset):
     put(path.parent, path.name, json.dumps({"offset": offset, "at": int(time.time())}))
 
 
+class locked:
+    def __init__(self, folder):
+        self.folder = folder
+
+    def __enter__(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.handle = open(self.folder / ".lock", "w")
+        if fcntl:
+            fcntl.flock(self.handle, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *_):
+        self.handle.close()
+
+
 def run_log():
     return Path(os.environ.get("HARNESS_HOOK_LOG") or Path.home() / ".cache/engineering-workflow/hook-log").expanduser() / "talk_save.jsonl"
 
@@ -220,12 +240,13 @@ def note_run(event, result, notes, now):
     try:
         path = run_log()
         path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            kept = path.read_text(encoding="utf-8").splitlines()[-(LOG_ROWS - 1):]
-        except OSError:
-            kept = []
-        put(path.parent, path.name, "".join(line + "\n" for line in kept) + json.dumps(row, ensure_ascii=False) + "\n")
-    except OSError:
+        with locked(path.parent):
+            try:
+                kept = path.read_text(encoding="utf-8", errors="replace").splitlines()[-(LOG_ROWS - 1):]
+            except OSError:
+                kept = []
+            put(path.parent, path.name, "".join(line + "\n" for line in kept) + json.dumps(row) + "\n")
+    except Exception:
         pass
 
 
@@ -245,6 +266,11 @@ def attempt(event, now):
     base = root()
     if not base.is_absolute() or inside_repository(base.resolve()):
         return [], "skipped: notes folder is inside a repository"
+    with locked(base / ".state"):
+        return store(event, path, session, renamed, now)
+
+
+def store(event, path, session, renamed, now):
     lines, offset = read_from(path, load_offset(session))
     items = exchanges(lines)
     if items and event.get("hook_event_name") == "PreCompact":

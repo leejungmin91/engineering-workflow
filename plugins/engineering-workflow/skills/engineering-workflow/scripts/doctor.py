@@ -2,7 +2,13 @@ import argparse
 import json
 import os
 import sys
+import re
 import time
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 from datetime import datetime
 from pathlib import Path
 
@@ -94,14 +100,16 @@ def check_talk(now, repair):
         if not summarised_unsaved(path):
             continue
         if repair:
-            event = {"hook_event_name": "SessionEnd", "session_id": path.stem, "transcript_path": str(path),
+            event = {"hook_event_name": "PreCompact", "session_id": path.stem, "transcript_path": str(path),
                      "cwd": folder_of(path)}
-            environment = os.environ.pop("CLAUDE_PROJECT_DIR", None)
+            environment, limit = os.environ.pop("CLAUDE_PROJECT_DIR", None), talk_save.FIRST_READ
             try:
+                talk_save.FIRST_READ = max(limit, path.stat().st_size)
                 saved += len(talk_save.save(event, now))
             except Exception:
                 pass
             finally:
+                talk_save.FIRST_READ = limit
                 if environment is not None:
                     os.environ["CLAUDE_PROJECT_DIR"] = environment
         missed.append(path.stem[:8])
@@ -162,7 +170,7 @@ def check_registry():
                       "text": "Projects with a .harness folder are not in the registry, so their records are never offered: "
                               + ", ".join(missing[:MAX_LISTED]) + ".",
                       "fix": "Add them to apps in ~/.config/engineering-workflow/registry.json, then run registry.py sync."})
-    names = {name for name, _ in apps}
+    names = {re.sub(r"[^\w.-]+", "-", name).strip("-.") for name, _ in apps} | {"unknown"}
     try:
         folders = sorted(item.name for item in talk_save.root().iterdir() if item.is_dir() and not item.name.startswith("."))
     except OSError:
@@ -176,7 +184,7 @@ def check_registry():
     return found
 
 
-def check_sync():
+def check_sync(now):
     folder = os.environ.get("HARNESS_REGISTRY_LOG") or str(Path.home() / ".cache/engineering-workflow/registry-log")
     try:
         lines = (Path(folder).expanduser() / "sync.jsonl").read_text(encoding="utf-8").splitlines()[-SYNC_ROWS:]
@@ -186,15 +194,16 @@ def check_sync():
     for line in lines:
         try:
             row = json.loads(line)
-        except ValueError:
+            fresh = now - datetime.fromisoformat(row["at"]).timestamp() < RUN_DAYS * 86400
+        except (ValueError, KeyError, TypeError):
             continue
-        if isinstance(row, dict) and isinstance(row.get("changed"), int) and row["changed"] > SYNC_CHANGED:
+        if fresh and isinstance(row.get("changed"), int) and row["changed"] > SYNC_CHANGED:
             big += 1
     if big < SYNC_TIMES:
         return []
     return [{"key": "sync-repeats",
              "text": f"The graph sync keeps rewriting more than {SYNC_CHANGED} files at a time, "
-                     f"at least {SYNC_TIMES} times in its last {SYNC_ROWS} runs.",
+                     f"at least {SYNC_TIMES} times in the last {RUN_DAYS} days.",
              "fix": "Sessions on different plugin versions may be undoing each other; restart old sessions, then read registry-log/sync.jsonl."}]
 
 
@@ -229,7 +238,7 @@ def check_plugins():
 def run(now=None, repair=False):
     now = time.time() if now is None else now
     found = []
-    for check in (lambda: check_talk(now, repair), lambda: check_runs(now), check_registry, check_sync, check_plugins):
+    for check in (lambda: check_talk(now, repair), lambda: check_runs(now), check_registry, lambda: check_sync(now), check_plugins):
         try:
             found.extend(check())
         except Exception as error:
@@ -237,10 +246,11 @@ def run(now=None, repair=False):
     return found
 
 
-def write(found, now):
+def write(found, now, hooked=False):
     folder = boards()
     folder.mkdir(parents=True, exist_ok=True)
-    talk_save.put(folder, FILE, json.dumps({"at": int(now), "findings": found}, ensure_ascii=False))
+    talk_save.put(folder, FILE, json.dumps({"at": int(now), "hook_at": int(now) if hooked else last_run(),
+                                            "findings": found}, ensure_ascii=False))
 
 
 def last_run():
@@ -248,16 +258,25 @@ def last_run():
         data = json.loads((boards() / FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return 0
-    return data.get("at") if isinstance(data, dict) and isinstance(data.get("at"), int) else 0
+    return data.get("hook_at") if isinstance(data, dict) and isinstance(data.get("hook_at"), int) else 0
 
 
 def hook(now=None):
     now = time.time() if now is None else now
     if now - last_run() < REPEAT:
         return []
-    write([], now)
-    found = run(now, repair=True)
-    write(found, now)
+    folder = boards()
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / ".checks.lock", "w") as guard:
+        if fcntl:
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return []
+        if now - last_run() < REPEAT:
+            return []
+        found = run(now, repair=True)
+        write(found, now, hooked=True)
     for item in found:
         try:
             notices.add(f"HARNESS CHECK: {item['text']} {item['fix']}", NOTICE_DAYS, None, now)
