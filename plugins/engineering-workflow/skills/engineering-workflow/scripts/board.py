@@ -84,7 +84,7 @@ SINCE_COMMITS = 300
 HISTORY_SECONDS = 6.0
 _history = []
 NOW_ROWS = 3
-NOW_KEPT = 30
+SINCE_KEPT = 1000
 PRUNE_HOURS = 24
 OVERVIEW_FORMAT = 3
 FORMAT_MARK = re.compile(r'<meta name="harness-overview" content="(\d{1,6})">')
@@ -208,7 +208,8 @@ const DAY = 86400000, limit = Number(document.body.dataset.stale) || 3;
 const age = () => { const now = Date.now();
   document.querySelectorAll('[data-since]').forEach((el) => { const d = Math.floor(Math.max(0, now - Number(el.dataset.since)) / DAY);
     const n = el.querySelector('.n'); if (n) n.textContent = d < 1 ? (ko ? '오늘' : 'today') : (ko ? d + '일째' : d + ' d');
-    el.classList.toggle('old', d >= limit); const li = el.closest('li'); if (li) li.classList.toggle('old', d >= limit); });
+    el.classList.toggle('old', d >= limit); const li = el.closest('li'); if (li) { li.classList.toggle('old', d >= limit);
+      const spin = li.querySelector('.spin'); if (spin && d >= limit) spin.remove(); } });
   let total = 0;
   document.querySelectorAll('[data-doing]').forEach((card) => {
     const n = card.dataset.doing.split(',').filter((s) => s && Number(s) > 0 && now - Number(s) >= limit * DAY).length;
@@ -823,7 +824,8 @@ def history_since(root, board_path, wanted, deadline):
     try:
         rel = Path(os.path.relpath(board_path, root)).as_posix()
         log = subprocess.run(["git", "-C", str(root), "log", f"-n{SINCE_COMMITS}", "--format=%H %ct", "--", rel],
-                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5, check=True).stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=max(0.1, deadline - time.monotonic()), check=True).stdout
     except (OSError, ValueError, subprocess.SubprocessError):
         return {}
     found, alive = {}, dict(wanted)
@@ -833,7 +835,8 @@ def history_since(root, board_path, wanted, deadline):
         sha, _, stamp = line.partition(" ")
         try:
             shown = subprocess.run(["git", "-C", str(root), "show", f"{sha}:./{rel}"], capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=5, check=True).stdout
+                                   encoding="utf-8", errors="replace",
+                                   timeout=max(0.1, deadline - time.monotonic()), check=True).stdout
             old = {item["id"]: item.get("status", "todo") for item in json.loads(shown)["tasks"]}
             when = int(stamp) * 1000
         except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
@@ -849,12 +852,13 @@ def history_since(root, board_path, wanted, deadline):
 def stamp_since(board, root, board_path, folder, keep=True):
     moment = int(Path(board_path).stat().st_mtime * 1000)
     path = Path(folder) / f"{slug(root)}.since"
-    known = None
+    known, built = None, 0
     if keep:
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
-            if isinstance(raw, dict) and all(type(value) is int and value > 0 for value in raw.values()):
-                known = raw
+            if (isinstance(raw, dict) and type(raw.get("board")) is int and isinstance(raw.get("doing"), dict)
+                    and all(type(value) is int and value > 0 for value in raw["doing"].values())):
+                known, built = raw["doing"], raw["board"]
         except (OSError, ValueError, RecursionError):
             known = None
     doing = [task["id"] for task in board["tasks"] if task["status"] == "doing"]
@@ -873,9 +877,9 @@ def stamp_since(board, root, board_path, folder, keep=True):
         fresh = {key: known.get(key, moment) for key in doing}
     for task in board["tasks"]:
         task["since"] = fresh.get(task["id"], 0)
-    if keep and fresh != known:
+    if keep and built <= moment and (fresh != known or built != moment):
         try:
-            write(path, json.dumps(fresh))
+            write(path, json.dumps({"board": moment, "doing": fresh}))
         except OSError:
             pass
     return board
@@ -1367,7 +1371,7 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(),
                 entry["title"].casefold())
 
     def old(entry):
-        return sum(1 for item in entry.get("now", []) if item["since"] and days_since(item["since"], now) >= STALE_DAYS)
+        return sum(1 for value in entry.get("since", []) if value and days_since(value, now) >= STALE_DAYS)
 
     def chips(entry):
         if isinstance(entry.get("error"), str) and entry["error"]:
@@ -1398,7 +1402,7 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(),
                 f"{entry['total']}</span>{bar(tally_of(entry), entry['total'], entry['percent'], words)}")
 
     def since_list(entry):
-        return ",".join(str(item["since"]) for item in entry.get("now", []))
+        return ",".join(str(value) for value in entry.get("since", []))
 
     def card(entry):
         doing = entry.get("now", [])
@@ -1483,16 +1487,24 @@ def extras(entry):
     entry.setdefault("stage", "hold" if entry.get("later") is True else "active")
     entry.setdefault("release", {})
     entry.setdefault("now", [])
-    release, now = entry["release"], entry["now"]
-    if not (isinstance(entry["stage"], str) and entry["stage"] in STAGES and isinstance(release, dict) and isinstance(now, list)):
+    entry.setdefault("since", [])
+    release, now, since = entry["release"], entry["now"], entry["since"]
+    if not (isinstance(entry["stage"], str) and entry["stage"] in STAGES and isinstance(release, dict) and isinstance(now, list)
+            and isinstance(since, list) and len(since) <= SINCE_KEPT and all(type(value) is int and value >= 0 for value in since)):
         return False
     where = release.get("where", [])
     if not (isinstance(release.get("version", ""), str) and isinstance(release.get("date", ""), str)
             and isinstance(where, list) and len(where) <= RELEASE_PLACES and all(isinstance(place, str) for place in where)):
         return False
-    return len(now) <= NOW_KEPT and all(
-        isinstance(item, dict) and isinstance(item.get("title"), str) and type(item.get("since")) is int and item["since"] >= 0
-        for item in now)
+    if not (len(now) <= NOW_ROWS and all(
+            isinstance(item, dict) and isinstance(item.get("title"), str) and type(item.get("since")) is int and item["since"] >= 0
+            for item in now)):
+        return False
+    try:
+        "".join([release.get("version", ""), release.get("date", ""), *where, *(item["title"] for item in now)]).encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def newer_overview(path):
@@ -1540,7 +1552,8 @@ def summary(board, root, board_path, name, stamp, at):
             "decisions": len(board["decisions"]), "blocked": tally["blocked"], "tally": tally, "focus": now,
             "stamp": stamp, "at": at, "lang": board["lang"], "later": board.get("later", False),
             "stage": board.get("stage", "active"), "release": board.get("release", {}),
-            "now": [{"title": task["title"], "since": int(task.get("since", 0))} for task in doing[:NOW_KEPT]]}
+            "now": [{"title": task["title"], "since": int(task.get("since", 0))} for task in doing[:NOW_ROWS]],
+            "since": [int(task.get("since", 0)) for task in doing[:SINCE_KEPT]]}
 
 
 def draw(board_path, root, folder, back=None, keep=True):
@@ -1596,7 +1609,7 @@ def publish(board_path, root=None, out=None):
             other = Path(entry["board"])
             config = Path(entry["root"]) / DRAFTS
             newest = max([other.stat().st_mtime] + ([config.stat().st_mtime] if config.is_file() else []))
-            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry
+            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry or "since" not in entry
                      or "error" in entry or ("drafts" in entry) != config.is_file())
             if listed.stem != name and stale and slug(entry["root"]) == listed.stem:
                 try:

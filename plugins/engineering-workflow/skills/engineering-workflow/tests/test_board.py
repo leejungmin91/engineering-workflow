@@ -807,10 +807,11 @@ class BoardTests(Case):
         self.assertEqual(content.count('class="age"'), 2)
         self.assertIn("오늘", content)
         state = next(self.home.glob("app-*.since"))
-        kept = json.loads(state.read_text(encoding="utf-8"))
+        saved = json.loads(state.read_text(encoding="utf-8"))
+        kept = saved["doing"]
         self.assertEqual(sorted(kept), ["a", "b"])
         kept["a"] -= 5 * board.DAY_MS
-        state.write_text(json.dumps(kept), encoding="utf-8")
+        state.write_text(json.dumps(saved), encoding="utf-8")
         content = self.page()
         self.assertIn(f'class="age old" data-since="{kept["a"]}"', content)
         self.assertIn("5일째", content)
@@ -823,11 +824,32 @@ class BoardTests(Case):
         self.save([task("a", "done"), task("b", "doing"), task("c", "doing")], lang="ko")
         os.utime(self.path, (time.time() + 50, time.time() + 50))
         self.page()
-        after = json.loads(state.read_text(encoding="utf-8"))
+        after = json.loads(state.read_text(encoding="utf-8"))["doing"]
         self.assertEqual(sorted(after), ["b", "c"])
         self.assertEqual(after["b"], kept["b"])
         self.assertEqual(after["c"], int(self.path.stat().st_mtime * 1000))
         self.assertIn("data-stale-total>0<", (self.home / "index.html").read_text(encoding="utf-8"))
+        newer = {"board": int(self.path.stat().st_mtime * 1000) + 5000, "doing": {"b": after["b"], "c": after["c"], "z": 5}}
+        state.write_text(json.dumps(newer), encoding="utf-8")
+        self.page()
+        self.assertEqual(json.loads(state.read_text(encoding="utf-8")), newer)
+        many = [task(f"t{n}", "doing") for n in range(40)]
+        self.save(many, lang="ko")
+        os.utime(self.path, (time.time() + 90, time.time() + 90))
+        self.page()
+        saved = json.loads(state.read_text(encoding="utf-8"))
+        saved["doing"]["t39"] -= 4 * board.DAY_MS
+        state.write_text(json.dumps(saved), encoding="utf-8")
+        self.page()
+        self.assertIn("data-stale-total>1<", (self.home / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("if (spin && d >= limit) spin.remove();", self.page())
+        summary = next(self.home.glob("app-*.json"))
+        data = json.loads(summary.read_text(encoding="utf-8"))
+        other = self.home / "foreign-00000000.json"
+        other.write_text(json.dumps({**data, "title": "Foreign", "now": [{"title": "\ud800", "since": 1}]}), encoding="utf-8")
+        self.page()
+        self.assertNotIn("Foreign", (self.home / "index.html").read_text(encoding="utf-8"))
+        other.unlink()
         state.write_text("{broken", encoding="utf-8")
         self.assertIn('class="age"', self.page())
         target = self.root.parent / "one.html"
@@ -855,7 +877,7 @@ class BoardTests(Case):
             git("commit", "-q", "-m", "board", day=day)
         self.save([task("a", "doing"), task("b", "doing"), task("c", "doing")])
         self.page()
-        kept = json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))
+        kept = json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))["doing"]
         self.assertEqual(kept["a"], 1793836800000)
         self.assertEqual(kept["b"], 1794441600000)
         self.assertEqual(kept["c"], int(self.path.stat().st_mtime * 1000))
@@ -865,7 +887,7 @@ class BoardTests(Case):
         self.assertEqual(list(self.home.glob("app-*.since")), [])
         with mock.patch.object(board, "_history", []):
             self.page()
-        self.assertEqual(json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))["a"], 1793836800000)
+        self.assertEqual(json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))["doing"]["a"], 1793836800000)
 
     def test_session_start_names_tasks_left_in_progress_for_days(self):
         self.save([task("a", "doing"), task("b", "doing")])
@@ -874,7 +896,7 @@ class BoardTests(Case):
         self.assertNotIn("Marked doing", first)
         state = next(self.home.glob("app-*.since"))
         kept = json.loads(state.read_text(encoding="utf-8"))
-        kept["b"] -= 4 * board.DAY_MS
+        kept["doing"]["b"] -= 4 * board.DAY_MS
         state.write_text(json.dumps(kept), encoding="utf-8")
         second = board.hook(event)["hookSpecificOutput"]["additionalContext"]
         self.assertIn("Marked doing for 3 days or more: b (4 d).", second)
