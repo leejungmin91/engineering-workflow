@@ -57,7 +57,7 @@ WORDS = {
         "version": "Version", "browser": "Neo4j Browser on this machine", "remote": "From another machine",
         "remoteText": "The server listens on this machine only. Open a tunnel over SSH, then use the addresses as if they were local:",
         "drawn": "Drawn {at}. The page is redrawn by registry_view.py; it checks every minute and reloads when the file changed.",
-        "boards": "All boards", "tokens": "Tokens",
+        "boards": "All boards", "tokens": "Tokens", "registry": "Registry",
         "ovTitle": "At a glance", "ovKeep": "Kept", "ovUse": "Each prompt", "ovSync": "sync, changed files only",
         "ovSave": "saved when done", "oTalk": "Chat notes", "oTalkD": "before summary, at end",
         "oRec": "Work records", "oRecD": "when a task ends", "oSkill": "Skills, rules", "oSkillD": "read from files",
@@ -102,7 +102,7 @@ WORDS = {
         "version": "버전", "browser": "이 기기의 Neo4j Browser", "remote": "다른 기기에서",
         "remoteText": "서버는 이 기기에서만 듣습니다. SSH로 터널을 연 뒤, 아래 주소를 이 기기에서처럼 씁니다:",
         "drawn": "{at}에 그렸습니다. registry_view.py가 다시 그리고, 페이지는 1분마다 확인해 바뀌었을 때만 다시 읽습니다.",
-        "boards": "전체 보드", "tokens": "토큰",
+        "boards": "전체 보드", "tokens": "토큰", "registry": "등록부",
         "ovTitle": "한눈에 보기", "ovKeep": "쌓기", "ovUse": "질문마다", "ovSync": "바뀐 파일만 동기화",
         "ovSave": "끝나면 저장", "oTalk": "대화 메모", "oTalkD": "요약 직전 · 세션 끝",
         "oRec": "작업 기록", "oRecD": "작업이 끝날 때", "oSkill": "스킬 · 규칙", "oSkillD": "파일 그대로",
@@ -270,7 +270,10 @@ PAGE = r"""<!doctype html><html lang="__LANG__"><head><meta charset="utf-8"><met
 font:14px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;min-height:100vh}
 nav{display:flex;justify-content:center;gap:24px;padding:22px 12px 0;flex-wrap:wrap}
 nav button{font:inherit;font-size:15px;background:none;border:0;color:var(--muted);padding:6px 2px 10px;cursor:pointer;border-bottom:2px solid transparent}
-nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}nav a{color:var(--muted);font-size:13px;align-self:center;margin-left:12px}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.site{display:flex;gap:22px;max-width:1080px;margin:0 auto;padding:18px 20px 0;border-bottom:1px solid var(--line)}
+.site a{font-size:16px;font-weight:600;color:var(--muted);text-decoration:none;padding:4px 2px 10px;margin-bottom:-1px;border-bottom:2px solid transparent}
+.site a[aria-current=page]{color:var(--ink);border-color:var(--ink)}.site a[hidden]{display:none}
 main{max-width:1180px;margin:0 auto;padding:18px 20px 40px}.tab{display:none}.tab.on{display:block}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 input[type=search]{font:inherit;background:var(--panel);border:1px solid var(--ring);color:var(--ink);border-radius:10px;padding:8px 12px;width:320px}
@@ -320,7 +323,7 @@ table.log{table-layout:fixed;min-width:720px}table.log td{overflow-wrap:anywhere
 .sub{font-size:11px;color:var(--muted)}div.sub{margin-top:3px;overflow-wrap:anywhere}
 @media (max-width:760px){.flow{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}.steps,.two,.grid{grid-template-columns:1fr}.side{width:auto;left:12px;top:auto;max-height:45%}input[type=search]{width:100%}}
 </style></head><body>
-<nav role="tablist"></nav><main>
+<div class="site" id="site"></div><nav role="tablist"></nav><main>
 <section class="tab on" id="graph"><div class="bar"><input type="search" id="q"><span id="types"></span><span class="hint" id="hint"></span></div>
 <div class="stage"><canvas id="cv"></canvas><div class="zoom"><button id="zo">−</button><button id="zi">+</button><button id="zr"></button></div><div class="side" id="side"></div></div></section>
 <section class="tab" id="shape"><div class="bar"><span class="hint" id="cardsHint" style="margin-left:0"></span></div><div class="cards" id="cards"><svg class="wires" id="wires"></svg></div></section>
@@ -334,7 +337,8 @@ const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => esc(o[k]));
 const tabs = ['graph', 'shape', 'judge', 'models', 'connect'];
 const nav = document.querySelector('nav');
 const saved = (() => { try { return JSON.parse(sessionStorage.getItem('registry-view') || '{}'); } catch (e) { return {}; } })();
-nav.innerHTML = tabs.map(t => `<button role="tab" data-tab="${t}" aria-selected="false">${esc(W[t === 'judge' ? 'judge' : t])}</button>`).join('') + `<a href="tokens.html" id="tokens" hidden>${esc(W.tokens)}</a><a href="index.html">${esc(W.boards)}</a>`;
+nav.innerHTML = tabs.map(t => `<button role="tab" data-tab="${t}" aria-selected="false">${esc(W[t === 'judge' ? 'judge' : t])}</button>`).join('');
+document.getElementById('site').innerHTML = `<a href="index.html">${esc(W.boards)}</a><a href="registry.html" aria-current="page">${esc(W.registry)}</a><a href="tokens.html" id="tokens" hidden>${esc(W.tokens)}</a>`;
 fetch('tokens.html', {method: 'HEAD', cache: 'no-store'}).then(r => { document.getElementById('tokens').hidden = !r.ok; }).catch(() => {});
 const open = t => { nav.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === t)); saved.tab = t;

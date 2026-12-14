@@ -384,7 +384,7 @@ def chart(rows, series, label):
     return "".join(parts) + "</svg>"
 
 
-def page(data, lang="en"):
+def page(data, lang="en", registry=False):
     import board
     words = WORDS.get(lang, WORDS["en"])
     esc = html.escape
@@ -431,8 +431,8 @@ def page(data, lang="en"):
                                 bytes=weights.get("bytes_per_token"))
     at = datetime.fromtimestamp(data.get("at") or 0).strftime("%Y-%m-%d %H:%M")
     partial = "" if data.get("complete") else f"<p class=\"quiet\">{esc(words['partial'])}</p>"
-    body = (f"{CHART_STYLE}<div class=\"tk\"><h1>{esc(words['title'])} <a class=\"chip\" href=\"index.html\">{esc(words['back'])}</a>"
-            f"<span class=\"meta\"> {esc(words['at'])} {at}</span></h1>{partial}<div class=\"tiles\">{tiles}</div>"
+    body = (f"{CHART_STYLE}<div class=\"tk\"><header>{board.site_tabs('tokens', board.LABELS.get(lang, board.LABELS["en"]), registry, True)}</header>"
+            f"<p class=\"meta\">{esc(words['at'])} {at}</p>{partial}<div class=\"tiles\">{tiles}</div>"
             f"<section class=\"card\"><h2>{esc(words['chartA'])}</h2>{first}</section>"
             f"<section class=\"card\"><h2>{esc(words['chartB'])}</h2><div>{keys}</div>{second}</section>"
             f"<section class=\"card\"><h2>{esc(words['apps'])}</h2><table><thead><tr><th>{esc(words['app'])}</th>"
@@ -452,7 +452,7 @@ def render(folder, lang="en"):
         return False
     if not isinstance(data, dict) or not isinstance(data.get("days"), list):
         return False
-    talk_save.put(Path(folder), PAGE, page(data, lang))
+    talk_save.put(Path(folder), PAGE, page(data, lang, (Path(folder) / "registry.html").is_file()))
     return True
 
 

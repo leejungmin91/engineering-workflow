@@ -34,6 +34,9 @@ class Case(unittest.TestCase):
                                              "CLAUDE_PROJECT_DIR": str(self.root)})
         patch.start()
         self.addCleanup(patch.stop)
+        budget = mock.patch.object(board, "_history", [])
+        budget.start()
+        self.addCleanup(budget.stop)
         self.addCleanup(self.tmp.cleanup)
 
     def save(self, tasks, **extra):
@@ -744,7 +747,7 @@ class BoardTests(Case):
     def test_overview_moves_later_boards_into_their_own_section_below_the_projects(self):
         self.save([task("a")])
         board.publish(self.path)
-        self.assertNotIn("id=\"later\"", (self.home / "index.html").read_text(encoding="utf-8"))
+        self.assertNotIn("id=\"hold\"", (self.home / "index.html").read_text(encoding="utf-8"))
         other = self.root.parent / "other"
         (other / ".harness").mkdir(parents=True)
         second = other / ".harness" / "board.json"
@@ -754,16 +757,146 @@ class BoardTests(Case):
         (self.home / "candidates.json").write_text(json.dumps([{"title": "Idea"}]), encoding="utf-8")
         board.publish(self.path)
         listing = (self.home / "index.html").read_text(encoding="utf-8")
-        self.assertLess(listing.index("<b>Demo</b>"), listing.index("id=\"later\""))
-        self.assertLess(listing.index("id=\"later\""), listing.index("<b>Paused</b>"))
+        self.assertLess(listing.index("<b>Demo</b>"), listing.index("id=\"hold\""))
+        self.assertLess(listing.index("id=\"hold\""), listing.index("<b>Paused</b>"))
         self.assertLess(listing.index("<b>Paused</b>"), listing.index("id=\"candidates\""))
         self.assertEqual(listing.count("<b>Paused</b>"), 1)
         second.write_text(json.dumps({"title": "Paused", "tasks": [task("x")]}), encoding="utf-8")
         os.utime(second, (time.time() + 5, time.time() + 5))
         board.publish(self.path)
         listing = (self.home / "index.html").read_text(encoding="utf-8")
-        self.assertNotIn("id=\"later\"", listing)
+        self.assertNotIn("id=\"hold\"", listing)
         self.assertIn("<b>Paused</b>", listing)
+
+    def test_overview_splits_boards_into_in_progress_released_and_on_hold(self):
+        self.save([task("a", "doing")])
+        board.publish(self.path)
+        made = {}
+        for name, extra in (("shipped", {"stage": "released", "release": {"version": "1.0.2", "where": ["App Store", "Play"],
+                                                                         "date": "2026-12-07"}}),
+                            ("paused", {"later": True}), ("back", {"later": True, "stage": "active"})):
+            folder = self.root.parent / name
+            (folder / ".harness").mkdir(parents=True)
+            made[name] = folder / ".harness" / "board.json"
+            made[name].write_text(json.dumps({"title": name.title(), "tasks": [task("x")], "decisions": [{"ask": "Pick?"}],
+                                              **extra}), encoding="utf-8")
+            board.publish(made[name])
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        active, released, hold = (listing.index(f'<section id="{name}">') for name in ("active", "released", "hold"))
+        self.assertLess(active, listing.index("<b>Demo</b>"))
+        self.assertLess(listing.index("<b>Back</b>"), released)
+        self.assertLess(released, listing.index("<b>Shipped</b>"))
+        self.assertLess(listing.index("<b>Shipped</b>"), hold)
+        self.assertLess(hold, listing.index("<b>Paused</b>"))
+        shipped = listing[released:hold]
+        self.assertIn("<b>1.0.2</b>", shipped)
+        self.assertIn('<span class="store">App Store</span><span class="store">Play</span>', shipped)
+        self.assertIn("2026-12-07", shipped)
+        tiles = listing[listing.index('<div class="tiles">'):active]
+        self.assertEqual([part.split("<")[0] for part in tiles.split('<div class="n"')[1:]],
+                         [">2", ">2", ">1", ">1", " data-stale-total>0"])
+        self.assertIn("<b>1.0.2</b>", next(self.home.glob("shipped-*.html")).read_text(encoding="utf-8"))
+        for bad in ({"stage": "shipped"}, {"release": "1.0"}, {"release": {"where": "Play"}}, {"release": {"version": 2}}):
+            self.save([task("a")], **bad)
+            with self.assertRaises(ValueError):
+                board.load(self.path)
+
+    def test_a_task_shows_how_long_it_has_been_in_progress_and_old_ones_are_marked(self):
+        self.save([task("a", "doing"), task("b", "doing"), task("c")], lang="ko")
+        content = self.page()
+        self.assertEqual(content.count('class="age"'), 2)
+        self.assertIn("오늘", content)
+        state = next(self.home.glob("app-*.since"))
+        kept = json.loads(state.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(kept), ["a", "b"])
+        kept["a"] -= 5 * board.DAY_MS
+        state.write_text(json.dumps(kept), encoding="utf-8")
+        content = self.page()
+        self.assertIn(f'class="age old" data-since="{kept["a"]}"', content)
+        self.assertIn("5일째", content)
+        self.assertEqual(content.count('class="spin"'), 1)
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<li class="old">', listing)
+        self.assertIn('<span class="n">1</span>', listing)
+        self.assertIn("data-stale-total>1<", listing)
+        self.assertIn(f'data-doing="{kept["a"]},{kept["b"]}"', listing)
+        self.save([task("a", "done"), task("b", "doing"), task("c", "doing")], lang="ko")
+        os.utime(self.path, (time.time() + 50, time.time() + 50))
+        self.page()
+        after = json.loads(state.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(after), ["b", "c"])
+        self.assertEqual(after["b"], kept["b"])
+        self.assertEqual(after["c"], int(self.path.stat().st_mtime * 1000))
+        self.assertIn("data-stale-total>0<", (self.home / "index.html").read_text(encoding="utf-8"))
+        state.write_text("{broken", encoding="utf-8")
+        self.assertIn('class="age"', self.page())
+        target = self.root.parent / "one.html"
+        board.publish(self.path, out=target)
+        self.assertEqual(list(target.parent.glob("*.since")), [])
+
+    def test_the_first_reading_takes_the_start_of_a_task_from_the_board_history(self):
+        if not shutil.which("git"):
+            self.skipTest("git is not installed")
+
+        def git(*args, day=None):
+            env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+            if day:
+                env.update(GIT_AUTHOR_DATE=day, GIT_COMMITTER_DATE=day)
+            subprocess.run(["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                           check=True, capture_output=True, env=env)
+
+        git("init", "-q")
+        for day, tasks in (("2026-11-01T00:00:00+0000", [task("a"), task("b", "doing")]),
+                           ("2026-11-05T00:00:00+0000", [task("a", "doing"), task("b", "doing")]),
+                           ("2026-11-09T00:00:00+0000", [task("a", "doing"), task("b", "done")]),
+                           ("2026-11-12T00:00:00+0000", [task("a", "doing"), task("b", "doing")])):
+            self.save(tasks)
+            git("add", ".harness/board.json")
+            git("commit", "-q", "-m", "board", day=day)
+        self.save([task("a", "doing"), task("b", "doing"), task("c", "doing")])
+        self.page()
+        kept = json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))
+        self.assertEqual(kept["a"], 1793836800000)
+        self.assertEqual(kept["b"], 1794441600000)
+        self.assertEqual(kept["c"], int(self.path.stat().st_mtime * 1000))
+        next(self.home.glob("app-*.since")).unlink()
+        with mock.patch.object(board, "_history", [time.monotonic() - 1]):
+            self.assertIn('class="age"', self.page())
+        self.assertEqual(list(self.home.glob("app-*.since")), [])
+        with mock.patch.object(board, "_history", []):
+            self.page()
+        self.assertEqual(json.loads(next(self.home.glob("app-*.since")).read_text(encoding="utf-8"))["a"], 1793836800000)
+
+    def test_session_start_names_tasks_left_in_progress_for_days(self):
+        self.save([task("a", "doing"), task("b", "doing")])
+        event = {"hook_event_name": "SessionStart", "cwd": str(self.root)}
+        first = board.hook(event)["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("Marked doing", first)
+        state = next(self.home.glob("app-*.since"))
+        kept = json.loads(state.read_text(encoding="utf-8"))
+        kept["b"] -= 4 * board.DAY_MS
+        state.write_text(json.dumps(kept), encoding="utf-8")
+        second = board.hook(event)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Marked doing for 3 days or more: b (4 d).", second)
+        self.assertNotIn("a (", second)
+
+    def test_the_three_pages_share_one_row_of_tabs(self):
+        self.save([task("a")])
+        self.page()
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<nav class="site"><a href="index.html" aria-current="page">All boards</a></nav>', listing)
+        patch = mock.patch.object(sys, "path", [str(SCRIPT.parent), *sys.path])
+        patch.start()
+        self.addCleanup(patch.stop)
+        (self.home / "registry.html").write_text("x", encoding="utf-8")
+        (self.home / "tokens.json").write_text(json.dumps({"days": [], "week": {}}), encoding="utf-8")
+        self.page()
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<a href="index.html" aria-current="page">All boards</a><a href="registry.html">Registry</a>'
+                      '<a href="tokens.html">Tokens</a>', listing)
+        tokens = (self.home / "tokens.html").read_text(encoding="utf-8")
+        self.assertIn('<a href="index.html">All boards</a><a href="registry.html">Registry</a>'
+                      '<a href="tokens.html" aria-current="page">Tokens</a>', tokens)
 
     def test_later_must_be_true_or_false(self):
         self.save([task("a")], later="yes")
@@ -805,7 +938,7 @@ class BoardTests(Case):
         board.publish(self.path)
         listing = (self.home / "index.html").read_text(encoding="utf-8")
         self.assertIn("Second fixed", listing)
-        self.assertIn("50% · 1 of 2", listing)
+        self.assertIn('<span class="pct">50%</span><span class="meta">1 of 2</span>', listing)
         self.assertNotIn("Board error", listing)
 
     def test_overview_survives_any_exception_from_another_board(self):

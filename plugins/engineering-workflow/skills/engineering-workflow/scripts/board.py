@@ -38,7 +38,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "later": "Later", "laterNote": "On hold. Remove \"later\" from the board to move it back up.", "registry": "Registry: graph, judge, models, connection", "checks": "Harness checks", "tokens": "Tokens", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry", "checks": "Harness checks", "tokens": "Tokens", "released": "Released", "hold": "On hold", "stalledTasks": "Stalled tasks", "today": "today", "days": "{n} d", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -51,7 +51,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "later": "추후 진행", "laterNote": "잠시 멈춘 프로젝트예요. 보드에서 \"later\"를 지우면 위로 올라가요.", "registry": "등록부: 그래프, 판단, 모델, 연결", "checks": "하네스 점검", "tokens": "토큰", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부", "checks": "하네스 점검", "tokens": "토큰", "released": "배포됨", "hold": "보류", "stalledTasks": "멈춘 것 같은 작업", "today": "오늘", "days": "{n}일째", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -75,8 +75,18 @@ SOURCES = 20
 EVIDENCE_SECONDS = 4.0
 RECORDS = 5
 STALE_HOURS = 24
+STALE_DAYS = 3
+DAY_MS = 86400000
+STAGES = ("active", "released", "hold")
+RELEASE_PLACES = 6
+SINCE_SECONDS = 3.0
+SINCE_COMMITS = 300
+HISTORY_SECONDS = 6.0
+_history = []
+NOW_ROWS = 3
+NOW_KEPT = 30
 PRUNE_HOURS = 24
-OVERVIEW_FORMAT = 2
+OVERVIEW_FORMAT = 3
 FORMAT_MARK = re.compile(r'<meta name="harness-overview" content="(\d{1,6})">')
 PRUNED = ".pruned"
 ASSET_REF = re.compile(r"(?:drafts-assets|assets)/([0-9a-f]{16}\.[A-Za-z0-9]{1,5})")
@@ -157,7 +167,31 @@ dialog.viewer button{font:inherit;font-size:13px;border:0;border-radius:999px;pa
 .records{padding-left:18px;margin:0;color:var(--ink2)}.records li{margin:4px 0}
 table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:8px 14px}
 td{padding:12px 14px;border-top:1px solid var(--line);vertical-align:top}td:first-child{min-width:190px}td:first-child .meta{word-break:break-all}td:nth-child(2),td:nth-child(3){white-space:nowrap}td .bar{margin:4px 0 0;max-width:160px}
-@media (max-width:760px){.top{grid-template-columns:1fr}.row{grid-template-columns:22px 1fr}.row .id,.row .owner{display:none}
+.ic{width:14px;height:14px;flex:none;vertical-align:-2px}
+nav.site{display:flex;gap:22px;flex:1;border-bottom:1px solid var(--line)}
+nav.site a{font-size:16px;font-weight:600;color:var(--muted);text-decoration:none;padding:4px 2px 10px;margin-bottom:-1px;border-bottom:2px solid transparent}
+nav.site a:hover{color:var(--ink2)}nav.site a[aria-current=page]{color:var(--ink);border-color:var(--ink)}
+.age{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:8px}
+.age .ic{display:none}.age.old{color:var(--warn-ink);font-weight:600}.age.old .ic{display:inline}
+.chip.old{background:rgba(127,127,127,.16);box-shadow:none;font-weight:600}.chip[hidden]{display:none}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:6px}
+.tile{display:block;background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);padding:12px 14px;text-decoration:none}
+.tile .n{font-size:28px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
+.tile .l{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.tile.warn{background:var(--warn-bg);box-shadow:none}.tile.warn .n,.tile.warn .l{color:var(--warn-ink)}
+h2.stage{font-size:15px;color:var(--ink);font-weight:650}h2.stage .count{color:var(--muted);font-weight:500}
+.pgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.pcard{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);padding:14px 16px;min-width:0;display:grid;gap:10px;align-content:start}
+.phead{display:flex;align-items:baseline;gap:8px}.phead a{text-decoration:none}.phead a:hover b{text-decoration:underline}.phead b{font-size:15px;font-weight:650}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chips:empty{display:none}.chips .chip{font-variant-numeric:tabular-nums}
+.prog{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:8px}.prog .pct{font-weight:650;font-variant-numeric:tabular-nums}.prog .bar{margin:0;height:6px}
+.pnow{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid var(--line);display:grid;gap:6px}
+.pnow li{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}.pnow li>.ic{color:var(--doing)}
+.pnow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pnow li.old .t,.pnow li.old>.ic{color:var(--muted)}
+.rel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--good-ink)}.rel b{font-variant-numeric:tabular-nums}
+.store{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--good-bg);color:var(--good-ink)}
+.holds{opacity:.85}.holds td{vertical-align:middle}.holds td:first-child a{text-decoration:none}.holds td:first-child .ic{margin-right:8px;color:var(--muted)}
+@media (max-width:760px){.tiles{grid-template-columns:repeat(2,1fr)}.pgrid{grid-template-columns:1fr}.top{grid-template-columns:1fr}.row{grid-template-columns:22px 1fr}.row .id,.row .owner{display:none}
 .row details{grid-column:2}.opt{display:none}}
 """
 SCRIPT = """
@@ -170,7 +204,18 @@ const ago = (t) => { const s = Math.max(0, (Date.now() - t) / 1000);
 const tick = () => document.querySelectorAll('[data-at]').forEach((el) => { const t = Number(el.dataset.at);
   el.textContent = el.dataset.label + ' ' + ago(t); el.title = new Date(t).toLocaleString();
   el.classList.toggle('warn', Date.now() - t > Number(el.dataset.stale)); });
-tick(); setInterval(tick, 30000);
+const DAY = 86400000, limit = Number(document.body.dataset.stale) || 3;
+const age = () => { const now = Date.now();
+  document.querySelectorAll('[data-since]').forEach((el) => { const d = Math.floor(Math.max(0, now - Number(el.dataset.since)) / DAY);
+    const n = el.querySelector('.n'); if (n) n.textContent = d < 1 ? (ko ? '오늘' : 'today') : (ko ? d + '일째' : d + ' d');
+    el.classList.toggle('old', d >= limit); const li = el.closest('li'); if (li) li.classList.toggle('old', d >= limit); });
+  let total = 0;
+  document.querySelectorAll('[data-doing]').forEach((card) => {
+    const n = card.dataset.doing.split(',').filter((s) => s && Number(s) > 0 && now - Number(s) >= limit * DAY).length;
+    const chip = card.querySelector('.chip.old'); if (chip) { chip.hidden = !n; const c = chip.querySelector('.n'); if (c) c.textContent = n; }
+    if (!card.dataset.hold) total += n; });
+  const sum = document.querySelector('[data-stale-total]'); if (sum) sum.textContent = total; };
+tick(); age(); setInterval(() => { tick(); age(); }, 30000);
 const key = 'board:' + location.pathname;
 let saved = {}; try { saved = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch (e) {}
 document.querySelectorAll('details[id]').forEach((d) => { if (typeof saved[d.id] === 'boolean') d.open = saved[d.id]; });
@@ -268,9 +313,22 @@ def load(path):
     later = raw.get("later", False)
     if not isinstance(later, bool):
         raise ValueError("later must be true or false")
+    stage = raw.get("stage", "hold" if later else "active")
+    if not isinstance(stage, str) or stage not in STAGES:
+        raise ValueError(f"stage must be one of {', '.join(STAGES)}")
+    given = raw.get("release", {})
+    if not isinstance(given, dict):
+        raise ValueError("release must be an object")
+    where = given.get("where", [])
+    if not isinstance(where, list) or len(where) > RELEASE_PLACES or not all(isinstance(place, str) for place in where):
+        raise ValueError(f"release where must be a list of at most {RELEASE_PLACES} names")
+    release = {"version": text(given.get("version"), "release version", False),
+               "date": text(given.get("date"), "release date", False),
+               "where": [place.strip() for place in where if place.strip()]}
     return {"title": text(raw.get("title", "Work board"), "title"),
             "lang": lang if isinstance(lang, str) and lang in LABELS else "en",
-            "tasks": tasks, "decisions": decisions, "working_decisions": merge, "later": later}
+            "tasks": tasks, "decisions": decisions, "working_decisions": merge, "later": stage == "hold",
+            "stage": stage, "release": release}
 
 
 def sources(value):
@@ -745,6 +803,113 @@ def working_decisions(root):
             if not RESOLVED.search(ask)]
 
 
+ICONS = {
+    "ask": '<circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.5a2.6 2.6 0 1 1 3.9 2.2c-.9.5-1.4 1.1-1.4 2.1M12 17.2h.01"/>',
+    "block": '<circle cx="12" cy="12" r="9.5"/><path d="M5.5 5.5l13 13"/>',
+    "play": '<path d="M7 4.5v15l12-7.5z"/>',
+    "clock": '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
+    "ship": '<path d="M12 15.5V3.5M7 8.5l5-5 5 5M4.5 20.5h15"/>',
+    "pause": '<path d="M8 5v14M16 5v14"/>',
+}
+
+
+def icon(name, label=""):
+    shown = f'role="img" aria-label="{html.escape(label)}"' if label else 'aria-hidden="true"'
+    return (f'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" {shown}>{ICONS[name]}</svg>')
+
+
+def history_since(root, board_path, wanted, deadline):
+    try:
+        rel = Path(os.path.relpath(board_path, root)).as_posix()
+        log = subprocess.run(["git", "-C", str(root), "log", f"-n{SINCE_COMMITS}", "--format=%H %ct", "--", rel],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5, check=True).stdout
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    found, alive = {}, dict(wanted)
+    for line in log.splitlines():
+        if not alive or time.monotonic() > deadline:
+            break
+        sha, _, stamp = line.partition(" ")
+        try:
+            shown = subprocess.run(["git", "-C", str(root), "show", f"{sha}:./{rel}"], capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", timeout=5, check=True).stdout
+            old = {item["id"]: item.get("status", "todo") for item in json.loads(shown)["tasks"]}
+            when = int(stamp) * 1000
+        except (OSError, ValueError, KeyError, TypeError, RecursionError, subprocess.SubprocessError):
+            break
+        for key in list(alive):
+            if old.get(key) == alive[key]:
+                found[key] = when
+            else:
+                del alive[key]
+    return found
+
+
+def stamp_since(board, root, board_path, folder, keep=True):
+    moment = int(Path(board_path).stat().st_mtime * 1000)
+    path = Path(folder) / f"{slug(root)}.since"
+    known = None
+    if keep:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and all(type(value) is int and value > 0 for value in raw.values()):
+                known = raw
+        except (OSError, ValueError, RecursionError):
+            known = None
+    doing = [task["id"] for task in board["tasks"] if task["status"] == "doing"]
+    if known is None:
+        past = {}
+        if doing:
+            if not _history:
+                _history.append(time.monotonic() + HISTORY_SECONDS)
+            if time.monotonic() >= _history[0]:
+                keep = False
+            else:
+                past = history_since(root, board_path, {key: "doing" for key in doing},
+                                     min(time.monotonic() + SINCE_SECONDS, _history[0]))
+        fresh = {key: min(past.get(key, moment), moment) for key in doing}
+    else:
+        fresh = {key: known.get(key, moment) for key in doing}
+    for task in board["tasks"]:
+        task["since"] = fresh.get(task["id"], 0)
+    if keep and fresh != known:
+        try:
+            write(path, json.dumps(fresh))
+        except OSError:
+            pass
+    return board
+
+
+def days_since(since, now=None):
+    now = int(time.time() * 1000) if now is None else now
+    return max(0, now - since) // DAY_MS
+
+
+def age_mark(since, words, now=None):
+    if not since:
+        return ""
+    days = days_since(since, now)
+    shown = words["today"] if days < 1 else words["days"].format(n=days)
+    return (f"<span class=\"age{' old' if days >= STALE_DAYS else ''}\" data-since=\"{int(since)}\">"
+            f"{icon('clock', words['stalled'])}<span class=\"n\">{html.escape(shown)}</span></span>")
+
+
+def release_line(release, words):
+    if not (release.get("version") or release.get("where") or release.get("date")):
+        return ""
+    esc = html.escape
+    return (f"<div class=\"rel\">{icon('ship', words['released'])}"
+            + (f"<b>{esc(release['version'])}</b>" if release.get("version") else "")
+            + "".join(f"<span class=\"store\">{esc(place)}</span>" for place in release.get("where", []))
+            + (f"<span class=\"meta\">{esc(release['date'])}</span>" if release.get("date") else "") + "</div>")
+
+
+def stale_tasks(board, now=None):
+    return [(task["id"], days_since(task["since"], now)) for task in board["tasks"]
+            if task["status"] == "doing" and task.get("since") and days_since(task["since"], now) >= STALE_DAYS]
+
+
 def counts(board):
     result = {status: 0 for status in STATUSES}
     for task in board["tasks"]:
@@ -757,7 +922,7 @@ def page(title, body, refresh, lang="en"):
     return (f"<!doctype html><html lang=\"{lang}\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<title>{html.escape(title)}</title><style>{STYLE}</style></head>"
-            f"<body data-refresh=\"{int(refresh)}\"><main>{body}</main><script>{SCRIPT}</script></body></html>")
+            f"<body data-refresh=\"{int(refresh)}\" data-stale=\"{STALE_DAYS}\"><main>{body}</main><script>{SCRIPT}</script></body></html>")
 
 
 def fill(status):
@@ -862,13 +1027,21 @@ def render(board, root, stamp, refresh=5, at=0):
     def running(task):
         if task["id"] == stalled:
             return line(task, f"<span class=\"chip bad\">{esc(words['stalled'])}</span>")
-        return line(task, spin="<span class=\"spin\" aria-hidden=\"true\"></span>")
+        old = bool(task.get("since")) and days_since(task["since"]) >= STALE_DAYS
+        return line(task, age_mark(task.get("since", 0), words),
+                    spin="" if old else "<span class=\"spin\" aria-hidden=\"true\"></span>")
 
     marks = signals(len(board["decisions"]), tally["blocked"], words) or [
         f"<span class=\"chip good\">{MARKS['done']} {esc(words['ok'])}</span>"]
+    if board.get("stage") == "hold":
+        marks = [f"<span class=\"chip\">{icon('pause')} {esc(words['hold'])}</span>"] + marks
+    shipped = release_line(board.get("release", {}), words) if board.get("stage") == "released" else ""
+    if board.get("stage") == "released" and not shipped:
+        marks = [f"<span class=\"chip good\">{icon('ship')} {esc(words['released'])}</span>"] + marks
     head = (f"<header><h1>{esc(board['title'])}</h1>{''.join(marks)}<span class=\"spacer\"></span>"
             f"{fresh(at, words)}<a class=\"meta\" href=\"index.html\">{esc(words['all'])}</a>"
-            f"<div class=\"meta wide\">{esc(str(root))} · {esc(stamp)}</div></header>")
+            + (f"<div class=\"wide\">{shipped}</div>" if shipped else "")
+            + f"<div class=\"meta wide\">{esc(str(root))} · {esc(stamp)}</div></header>")
     now = (f"<div class=\"card\"><h2>{esc(words['now'])}</h2><ul>"
            + ("".join(running(task) for task in doing) or f"<li class=\"quiet\">{esc(words['idle'])}</li>") + "</ul></div>")
     upcoming_html = "".join(line(task) for task in upcoming[:3]) or "".join(held(task) for task in waiting[:2])
@@ -1176,47 +1349,109 @@ def candidate_rows(folder):
     return rows
 
 
-def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(), tokens=False):
+def site_tabs(current, words, registry=True, tokens=True):
+    shown = [("boards", "index.html", words["all"], True), ("registry", "registry.html", words["registry"], registry),
+             ("tokens", "tokens.html", words["tokens"], tokens)]
+    return "<nav class=\"site\">" + "".join(
+        f"<a href=\"{link}\"{' aria-current=\"page\"' if key == current else ''}>{html.escape(label)}</a>"
+        for key, link, label, on in shown if on or key == current) + "</nav>"
+
+
+def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(), tokens=False, now=None):
     words = LABELS[lang]
     esc = html.escape
+    now = int(time.time() * 1000) if now is None else now
 
     def order(entry):
         return (not entry.get("error"), -(entry["decisions"] + entry.get("blocked", 0)), -entry["doing"],
                 entry["title"].casefold())
 
-    rows, parked = [], []
-    for entry in sorted(entries, key=order):
+    def old(entry):
+        return sum(1 for item in entry.get("now", []) if item["since"] and days_since(item["since"], now) >= STALE_DAYS)
+
+    def chips(entry):
+        if isinstance(entry.get("error"), str) and entry["error"]:
+            return (f"<span class=\"chip bad\" title=\"{esc(entry['error'])}\">{MARKS['blocked']} {esc(words['broken'])}</span>"
+                    f"<div class=\"meta\">{esc(entry['error'])}</div>")
+        found = []
+        if entry["decisions"]:
+            found.append(f"<a class=\"chip warn\" href=\"{esc(entry['page'])}#decisions\">{icon('ask', words['decisions'])}"
+                         f"{entry['decisions']}</a>")
+        if entry.get("blocked", 0):
+            found.append(f"<span class=\"chip bad\">{icon('block', words['blocked'])}{entry['blocked']}</span>")
+        stale = old(entry)
+        found.append(f"<span class=\"chip old\"{'' if stale else ' hidden'}>{icon('clock', words['stalledTasks'])}"
+                     f"<span class=\"n\">{stale}</span></span>")
+        if entry.get("drafts") and PAGE.fullmatch(str(entry["drafts"])):
+            found.append(f"<a class=\"chip\" href=\"{esc(entry['drafts'])}\">{esc(words['drafts'])}</a>")
+        return "".join(found)
+
+    def tally_of(entry):
         tally = {status: 0 for status in STATUSES}
         tally.update({key: value for key, value in entry.get("tally", {}).items() if key in tally})
         if not any(tally.values()):
             tally.update({"done": entry["done"], "doing": entry["doing"], "todo": entry["total"] - entry["done"] - entry["doing"]})
-        marks = signals(entry["decisions"], entry.get("blocked", 0), words, esc(entry["page"])) or [
-            f"<span class=\"chip good\">{MARKS['done']} {esc(words['on'])}</span>"]
-        if entry.get("drafts") and PAGE.fullmatch(str(entry["drafts"])):
-            marks = marks + [f"<a class=\"chip\" href=\"{esc(entry['drafts'])}\">{esc(words['drafts'])}</a>"]
-        if isinstance(entry.get("error"), str) and entry["error"]:
-            marks = [f"<span class=\"chip bad\" title=\"{esc(entry['error'])}\">{MARKS['blocked']} {esc(words['broken'])}</span>"
-                     f"<div class=\"meta\">{esc(entry['error'])}</div>"]
-        (parked if entry.get("later") is True else rows).append(f"<tr><td><a href=\"{esc(entry['page'])}\"><b>{esc(entry['title'])}</b></a>"
-                    f"<div class=\"meta\">{esc(entry['root'])}</div></td><td>{''.join(marks)}</td>"
-                    f"<td>{entry['percent']}% · {entry['done']} {esc(words['of'])} {entry['total']}"
-                    f"{bar(tally, entry['total'], entry['percent'], words)}</td>"
-                    f"<td class=\"opt sub\">{esc(entry.get('focus', ''))}</td>"
-                    f"<td>{fresh(entry.get('at', 0), words)}</td></tr>")
-    head = "".join(f"<th{cls}>{esc(words[key])}</th>" for key, cls in (
-        ("project", ""), ("signal", ""), ("progress", ""), ("focus", " class=\"opt\""), ("updated", "")))
+        return tally
 
-    def grid(lines):
-        return (f"<div class=\"card\" style=\"padding:0\"><table><thead><tr>{head}</tr></thead>"
-                f"<tbody>{''.join(lines)}</tbody></table></div>")
+    def progress(entry):
+        return (f"<span class=\"pct\">{entry['percent']}%</span><span class=\"meta\">{entry['done']} {esc(words['of'])} "
+                f"{entry['total']}</span>{bar(tally_of(entry), entry['total'], entry['percent'], words)}")
 
-    table = grid(rows) if rows else f"<p class=\"quiet\">{esc(words['empty'])}</p>"
-    if parked:
-        table += (f"<section id=\"later\"><h2>{esc(words['later'])} {len(parked)}"
-                  f"<span class=\"meta\">{esc(words['laterNote'])}</span></h2>{grid(parked)}</section>")
-    link = f"<a class=\"chip\" href=\"registry.html\">{esc(words['registry'])}</a>" if registry else ""
-    if tokens:
-        link += f"<a class=\"chip\" href=\"tokens.html\">{esc(words['tokens'])}</a>"
+    def since_list(entry):
+        return ",".join(str(item["since"]) for item in entry.get("now", []))
+
+    def card(entry):
+        doing = entry.get("now", [])
+        lines = "".join(
+            f"<li class=\"{'old' if item['since'] and days_since(item['since'], now) >= STALE_DAYS else ''}\">"
+            f"{icon('play', words['doing'])}<span class=\"t\">{esc(item['title'])}</span>{age_mark(item['since'], words, now)}</li>"
+            for item in doing[:NOW_ROWS])
+        if entry["doing"] > NOW_ROWS:
+            lines += f"<li class=\"quiet\">{esc(words['more'].format(n=entry['doing'] - NOW_ROWS))}</li>"
+        if not lines:
+            lines = f"<li class=\"quiet\">{esc(entry.get('focus') or words['idle'])}</li>"
+        shipped = release_line(entry.get("release", {}), words) if entry["stage"] == "released" else ""
+        return (f"<article class=\"pcard\" data-doing=\"{since_list(entry)}\"><div class=\"phead\">"
+                f"<a href=\"{esc(entry['page'])}\" title=\"{esc(entry['root'])}\"><b>{esc(entry['title'])}</b></a>"
+                f"<span class=\"spacer\"></span>{fresh(entry.get('at', 0), words)}</div>{shipped}"
+                f"<div class=\"chips\">{chips(entry)}</div><div class=\"prog\">{progress(entry)}</div>"
+                f"<ul class=\"pnow\">{lines}</ul></article>")
+
+    def held(entry):
+        return (f"<tr data-doing=\"{since_list(entry)}\" data-hold=\"1\"><td>{icon('pause', words['hold'])}"
+                f"<a href=\"{esc(entry['page'])}\" title=\"{esc(entry['root'])}\"><b>{esc(entry['title'])}</b></a></td>"
+                f"<td><div class=\"chips\">{chips(entry)}</div></td><td><div class=\"prog\">{progress(entry)}</div></td>"
+                f"<td>{fresh(entry.get('at', 0), words)}</td></tr>")
+
+    groups = {stage: [] for stage in STAGES}
+    for entry in sorted(entries, key=order):
+        groups[entry.get("stage") if entry.get("stage") in groups else ("hold" if entry.get("later") is True else "active")].append(entry)
+    marks = {"active": "play", "released": "ship", "hold": "pause"}
+    names = {"active": words["doing"], "released": words["released"], "hold": words["hold"]}
+
+    def section(stage):
+        found = groups[stage]
+        if not found:
+            return ""
+        inner = (f"<div class=\"card holds\" style=\"padding:0\"><table><tbody>{''.join(held(entry) for entry in found)}"
+                 "</tbody></table></div>" if stage == "hold" else
+                 f"<div class=\"pgrid\">{''.join(card(entry) for entry in found)}</div>")
+        return (f"<section id=\"{stage}\"><h2 class=\"stage\">{icon(marks[stage])}{esc(names[stage])}"
+                f"<span class=\"count\">{len(found)}</span></h2>{inner}</section>")
+
+    def tile(link, number, mark, label, extra=""):
+        return (f"<a class=\"tile{extra}\" href=\"#{link}\"><div class=\"n\"{' data-stale-total' if mark == 'clock' else ''}>"
+                f"{number}</div><div class=\"l\">{icon(mark)}{esc(label)}</div></a>")
+
+    live = groups["active"] + groups["released"]
+    asks = sum(entry["decisions"] for entry in live)
+    first = "active" if groups["active"] else "released"
+    tiles = ""
+    if entries:
+        tiles = ("<div class=\"tiles\">" + tile(first, asks, "ask", words["decisions"], " warn" if asks else "")
+                 + "".join(tile(stage, len(groups[stage]), marks[stage], names[stage]) for stage in STAGES)
+                 + tile(first, sum(old(entry) for entry in live), "clock", words["stalledTasks"]) + "</div>")
+    table = "".join(section(stage) for stage in STAGES) if entries else f"<p class=\"quiet\">{esc(words['empty'])}</p>"
     ideas = ""
     if candidates:
         lines = []
@@ -1239,10 +1474,25 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(),
         alarm = (f"<section id=\"checks\"><h2>{esc(words['checks'])} {len(checks)}"
                  f"<span class=\"meta\">{esc(words['checksNote'])} {fresh(checks[0]['at'], words)}</span></h2>"
                  f"<div class=\"card\" style=\"padding:0\"><table><tbody>{lines}</tbody></table></div></section>")
-    body = (f"<header><h1>{esc(words['all'])}</h1>{link}<span class=\"spacer\"></span>"
-            f"<span class=\"meta\">{esc(words['order'])}</span></header>{alarm}{table}{ideas}")
+    body = (f"<header>{site_tabs('boards', words, registry, tokens)}</header>{tiles}{alarm}{table}{ideas}")
     return page(words["all"], body, refresh, lang).replace(
         "<meta charset=\"utf-8\">", f"<meta charset=\"utf-8\"><meta name=\"harness-overview\" content=\"{OVERVIEW_FORMAT}\">", 1)
+
+
+def extras(entry):
+    entry.setdefault("stage", "hold" if entry.get("later") is True else "active")
+    entry.setdefault("release", {})
+    entry.setdefault("now", [])
+    release, now = entry["release"], entry["now"]
+    if not (isinstance(entry["stage"], str) and entry["stage"] in STAGES and isinstance(release, dict) and isinstance(now, list)):
+        return False
+    where = release.get("where", [])
+    if not (isinstance(release.get("version", ""), str) and isinstance(release.get("date", ""), str)
+            and isinstance(where, list) and len(where) <= RELEASE_PLACES and all(isinstance(place, str) for place in where)):
+        return False
+    return len(now) <= NOW_KEPT and all(
+        isinstance(item, dict) and isinstance(item.get("title"), str) and type(item.get("since")) is int and item["since"] >= 0
+        for item in now)
 
 
 def newer_overview(path):
@@ -1288,11 +1538,13 @@ def summary(board, root, board_path, name, stamp, at):
     return {"title": board["title"], "root": str(root), "board": str(board_path), "page": f"{name}.html",
             "percent": percent, "done": tally["done"], "total": total, "doing": tally["doing"],
             "decisions": len(board["decisions"]), "blocked": tally["blocked"], "tally": tally, "focus": now,
-            "stamp": stamp, "at": at, "lang": board["lang"], "later": board.get("later", False)}
+            "stamp": stamp, "at": at, "lang": board["lang"], "later": board.get("later", False),
+            "stage": board.get("stage", "active"), "release": board.get("release", {}),
+            "now": [{"title": task["title"], "since": int(task.get("since", 0))} for task in doing[:NOW_KEPT]]}
 
 
-def draw(board_path, root, folder, back=None):
-    board = load(board_path)
+def draw(board_path, root, folder, back=None, keep=True):
+    board = stamp_since(load(board_path), root, board_path, folder, keep)
     board["source"] = str(Path(board_path).resolve())
     if board["working_decisions"]:
         board["decisions"] = board["decisions"] + working_decisions(root)
@@ -1319,7 +1571,7 @@ def publish(board_path, root=None, out=None):
     root = Path(os.path.abspath(root)) if root else (
         board_path.parent.parent if board_path.parent.name == BOARD.parent.name else board_path.parent)
     folder, name = (Path(out).parent, None) if out else (home(), slug(root))
-    board, stamp, at = draw(board_path, root, folder, Path(out).name if out else f"{name}.html")
+    board, stamp, at = draw(board_path, root, folder, Path(out).name if out else f"{name}.html", keep=not out)
     content = render(board, root, stamp, at=at)
     if out:
         write(Path(out), content)
@@ -1344,7 +1596,7 @@ def publish(board_path, root=None, out=None):
             other = Path(entry["board"])
             config = Path(entry["root"]) / DRAFTS
             newest = max([other.stat().st_mtime] + ([config.stat().st_mtime] if config.is_file() else []))
-            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry
+            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry
                      or "error" in entry or ("drafts" in entry) != config.is_file())
             if listed.stem != name and stale and slug(entry["root"]) == listed.stem:
                 try:
@@ -1367,6 +1619,8 @@ def publish(board_path, root=None, out=None):
             entry.setdefault("focus", "")
             entry.setdefault("later", False)
             tally = entry.get("tally", {})
+            if not extras(entry):
+                continue
             if not (type(entry["later"]) is bool and type(entry["blocked"]) is int and type(entry["at"]) is int and isinstance(entry["focus"], str)
                     and isinstance(tally, dict) and all(type(value) is int and value >= 0 for value in tally.values())):
                 continue
@@ -1462,9 +1716,18 @@ def hook(event):
         doing = []
     show_when_work_starts(output, root, doing, open_page=name != "SessionStart")
     if name == "SessionStart":
+        note = ""
+        try:
+            old = stale_tasks(stamp_since(load(board_path), root, board_path, home()))
+        except (OSError, ValueError, KeyError, TypeError):
+            old = []
+        if old:
+            listed = ", ".join(f"{key} ({days} d)" for key, days in old[:5]) + (f", +{len(old) - 5}" if len(old) > 5 else "")
+            note = (f" Marked doing for {STALE_DAYS} days or more: {listed}. Set each to done, parked, or blocked "
+                    "if that is its real state, or keep it and say in its note what is still running.")
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
             f"Progress board: {BOARD.as_posix()} renders to {output}. Edit the JSON when a task changes state "
-            "or a decision is parked or settled. Never edit the HTML.")}}
+            f"or a decision is parked or settled. Never edit the HTML.{note}")}}
     return None
 
 
