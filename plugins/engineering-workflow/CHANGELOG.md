@@ -11,6 +11,10 @@ Keep the version in `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`
 - 한계: 보드 폴더를 읽을 권한이 없어지면 파일이 없어진 것과 같게 보고 목록에서 뺀다.
 - 검증: `tests/test_board.py` 39개, `tests/test_run_queue.py` 통과. 새 테스트 두 개는 수정 전 코드에서 실패하는 것을 확인했다. Codex 읽기 전용 교차 리뷰 두 번.
 
+## 0.6.70 — 2026-12-17
+
+- 수정: 결과 화면 카드의 그림 자리를 미리 잡아 둔다. 그림이 늦게 뜨면 카드가 납작했다가 늘어나며 화면이 밀렸다.
+
 ## 0.6.69 — 2026-12-17
 
 사용자 요청: 결과 화면은 Codex 시안으로 진행한다. (같은 설명서만 받고 따로 만든 Claude·Codex 두 시안 가운데 선택)
