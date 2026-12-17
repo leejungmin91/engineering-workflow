@@ -1305,13 +1305,13 @@ box-shadow:inset 0 0 0 1px var(--ring);padding:6px 10px;min-height:34px}.rbar in
 pointer-events:none;font-size:12px;color:var(--ink2)}.stage .top .n{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .stage .thumbs{display:flex;flex-wrap:nowrap;gap:12px;align-items:center;overflow-x:auto;padding:42px 18px 18px;margin:0;min-height:350px;scroll-snap-type:x proximity}
 .stage .thumb{flex:0 0 auto;scroll-snap-align:center}.stage .thumb:first-child{margin-left:auto}.stage .thumb:last-child{margin-right:auto}
-.stage .thumb img{width:auto;height:auto;max-height:290px;max-width:440px}
+.stage .thumb img{width:auto;height:auto;max-height:290px;max-width:440px}.stage .thumb img.vec{height:290px;object-fit:contain}
 .rcard .t{padding:10px 2px 0}.rcard .t b{display:block;font-weight:600}
 .rcard .t .meta{display:flex;gap:8px;align-items:center;margin-top:2px;font-variant-numeric:tabular-nums}
 .rcard .latest{margin-left:auto;color:var(--doing);display:inline-flex;gap:4px;align-items:center}
 .rmore{display:block;margin:28px auto 0;font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:0;border-radius:8px;
 box-shadow:inset 0 0 0 1px var(--ring);padding:8px 20px;cursor:pointer}.rmore[hidden]{display:none}
-@media (max-width:760px){.gallery{grid-template-columns:1fr}.stage .thumbs{min-height:320px}.stage .thumb img{max-height:260px;max-width:280px}}
+@media (max-width:760px){.gallery{grid-template-columns:1fr}.stage .thumbs{min-height:320px}.stage .thumb img.vec{height:260px}.stage .thumb img{max-height:260px;max-width:280px}}
 """
 RESULT_SCRIPT = """
 (() => {
@@ -1431,7 +1431,8 @@ def results_page(root, folder, board, name, drafts):
             except OSError:
                 continue
             pics += (f"<button class=\"thumb\" type=\"button\" data-full=\"assets/{copied.name}\" data-name=\"{esc(card['title'])}\">"
-                     f"<img src=\"assets/{copied.name}\" loading=\"lazy\" alt=\"{esc(path.name)}\"></button>")
+                     f"<img{' class=\"vec\"' if path.suffix.lower() == '.svg' else ''} src=\"assets/{copied.name}\" loading=\"lazy\" "
+                     f"alt=\"{esc(path.name)}\"></button>")
             count += 1
         if not pics:
             continue
