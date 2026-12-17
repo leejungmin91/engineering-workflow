@@ -989,7 +989,7 @@ class BoardTests(Case):
         results = next(self.home.glob("*-results.html")).read_text(encoding="utf-8")
         self.assertEqual(results.count('<button class="thumb"'), 4)
         self.assertRegex(results, r'<span class="id">a</span><span class="n"><svg[^>]*>.*?</svg>5</span>')
-        self.assertRegex(results, r'aria-label="tasks done">.*?</svg>1</span><span><svg[^>]*aria-label="Picture">.*?</svg>5</span>')
+        self.assertIn(f"<span>{board.icon('check', 'tasks done')}1</span><span>{board.icon('image', 'Picture')}5</span></div>", results)
         self.assertIn("e.touches.length === 1 ? e.touches[0].clientX : null", results)
         self.assertIn("viewer.addEventListener('touchcancel'", results)
 
