@@ -342,7 +342,7 @@ document.getElementById('site').innerHTML = `<a href="index.html">${esc(W.boards
 fetch('tokens.html', {method: 'HEAD', cache: 'no-store'}).then(r => { document.getElementById('tokens').hidden = !r.ok; }).catch(() => {});
 const open = t => { nav.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === t)); saved.tab = t;
-  try { sessionStorage.setItem('registry-view', JSON.stringify(saved)); } catch (e) {} if (t === 'shape') wires(); };
+  try { sessionStorage.setItem('registry-view', JSON.stringify(saved)); } catch (e) {} if (t === 'shape') wires(); if (t === 'graph') wake(); };
 nav.querySelectorAll('button').forEach(b => b.onclick = () => open(b.dataset.tab));
 document.getElementById('q').placeholder = W.search; document.getElementById('hint').textContent = W.hint;
 document.getElementById('zr').textContent = W.reset; document.getElementById('cardsHint').textContent = W.cardsHint;
@@ -356,7 +356,7 @@ const hue = Object.fromEntries(order.map((t, i) => [t, HUES[Math.min(i, HUES.len
 const shown = new Set(order.filter(t => !D.hidden.includes(t)));
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 let kept = (() => { try { const v = JSON.parse(localStorage.getItem('registry-layout') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } })();
-let Wd = 0, Ht = 0, view = {x: 0, y: 0, k: .55}, nodes = [], links = [], byId = {}, picked = null, query = '', relation = null, focus = false, heat = 1, drag = null, pan = null, moved = false;
+let Wd = 0, Ht = 0, view = {x: 0, y: 0, k: .55}, nodes = [], links = [], byId = {}, picked = null, query = '', hit = null, relation = null, focus = false, heat = 1, drag = null, pan = null, moved = false;
 function chips() { document.getElementById('types').innerHTML = order.map(t => `<button class="chip" data-t="${esc(t)}" aria-pressed="${shown.has(t)}"><span style="color:${hue[t]}">●</span> ${esc(typeName(t))} ${count[t]}</button>`).join(' ');
   document.querySelectorAll('#types .chip').forEach(b => b.onclick = () => { const t = b.dataset.t; shown.has(t) ? shown.delete(t) : shown.add(t); picked = null; side(); build(); chips(); }); }
 function build() {
@@ -367,7 +367,9 @@ function build() {
   const deg = {}; links.forEach(l => { deg[l.a.id] = (deg[l.a.id] || 0) + 1; deg[l.b.id] = (deg[l.b.id] || 0) + 1; });
   nodes.forEach(n => { n.seen = deg[n.id] || 0; n.r = 2.5 + Math.min(11, Math.sqrt(n.seen) * 1.3); });
   if (known) links.forEach(l => { const [f, k] = l.a.fresh && !l.b.fresh ? [l.a, l.b] : l.b.fresh && !l.a.fresh ? [l.b, l.a] : []; if (f && !f.near) { f.x = k.x + (Math.random() - .5) * 60; f.y = k.y + (Math.random() - .5) * 60; f.near = true; } });
-  const settled = nodes.length && known >= nodes.length * .9; heat = settled ? (known < nodes.length ? .3 : .1) : 1; warm = settled ? 0 : 300; }
+  const settled = nodes.length && known >= nodes.length * .9; quick = Boolean(settled && known < nodes.length);
+  heat = settled ? (quick ? .3 : .02) : 1; warm = settled ? 0 : 300; seek(); }
+function seek() { hit = query ? new Set(nodes.filter(n => (n.name + ' ' + n.id).toLowerCase().includes(query))) : null; }
 function step() {
   const cell = 120, grid = new Map(), key = (x, y) => x * 65536 + y;
   for (const n of nodes) { n.gx = Math.floor(n.x / cell); n.gy = Math.floor(n.y / cell); const k = key(n.gx, n.gy); (grid.get(k) || grid.set(k, []).get(k)).push(n); }
@@ -384,35 +386,48 @@ function size() { const r = cv.getBoundingClientRect(); Wd = r.width; Ht = r.hei
 function draw() {
   ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); ctx.clearRect(0, 0, Wd, Ht);
   ctx.save(); ctx.translate(Wd / 2 + view.x, Ht / 2 + view.y); ctx.scale(view.k, view.k);
-  const mine = picked ? links.filter(l => (l.a === picked || l.b === picked) && (!relation || l.k === relation)) : [];
-  const near = picked ? new Set([picked, ...mine.flatMap(l => [l.a, l.b])]) : null;
+  const pad = 40 / view.k, x0 = (-Wd / 2 - view.x) / view.k - pad, x1 = (Wd / 2 - view.x) / view.k + pad;
+  const y0 = (-Ht / 2 - view.y) / view.k - pad, y1 = (Ht / 2 - view.y) / view.k + pad;
+  const mine = new Set(picked ? links.filter(l => (l.a === picked || l.b === picked) && (!relation || l.k === relation)) : []);
+  const near = picked ? new Set([picked, ...[...mine].flatMap(l => [l.a, l.b])]) : null;
   const named = near ? new Set(near.size <= 26 || relation ? near : [picked, ...[...near].sort((a, b) => b.seen - a.seen).slice(0, 15)]) : null;
-  const hit = query ? new Set(nodes.filter(n => (n.name + ' ' + n.id).toLowerCase().includes(query))) : null;
   ctx.lineWidth = .6 / view.k;
-  for (const l of links) { if (focus && near && !(near.has(l.a) && near.has(l.b))) continue; const on = !near || mine.includes(l);
-    ctx.strokeStyle = on ? 'rgba(127,209,193,' + (near ? .7 : .18) + ')' : 'rgba(127,209,193,.04)';
-    ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke(); }
-  for (const n of nodes) { if (focus && near && !near.has(n)) continue; const dim = (near && !near.has(n)) || (hit && !hit.has(n));
+  const strong = 'rgba(127,209,193,' + (near ? .7 : .18) + ')', faint = 'rgba(127,209,193,.04)';
+  for (const l of links) { const a = l.a, b = l.b; if (focus && near && !(near.has(a) && near.has(b))) continue;
+    if ((a.x < x0 && b.x < x0) || (a.x > x1 && b.x > x1) || (a.y < y0 && b.y < y0) || (a.y > y1 && b.y > y1)) continue;
+    ctx.strokeStyle = !near || mine.has(l) ? strong : faint;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  const labels = [];
+  for (const n of nodes) { if (focus && near && !near.has(n)) continue; const m = n.r * 2.4 + 100 / view.k; if (n.x < x0 - m || n.x > x1 + m || n.y < y0 - m || n.y > y1 + m) continue;
+    const dim = (near && !near.has(n)) || (hit && !hit.has(n));
     ctx.globalAlpha = dim ? .15 : 1;
     if (n.r > 8 && !dim) { const g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 2.4); g.addColorStop(0, hue[n.type] + '55'); g.addColorStop(1, 'transparent');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 2.4, 0, 7); ctx.fill(); }
     ctx.fillStyle = hue[n.type]; ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(1, n.r * .35), 0, 7); ctx.fill();
-    if (!dim && ((!near && n.r * view.k > 7) || (named && named.has(n)) || (hit && hit.has(n)))) {
-      ctx.fillStyle = '#e4e5de'; ctx.font = `${(n.r > 9 ? 12 : 10) / view.k}px ui-monospace,Menlo,monospace`; ctx.textAlign = 'center';
-      const label = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name; ctx.fillText(n.r > 9 ? label.toUpperCase() : label, n.x, n.y + n.r + 12 / view.k); } }
-  ctx.globalAlpha = 1; ctx.restore(); }
-let warm = 0, last = '';
+    const core = Math.max(1, n.r * .35); if (core * view.k >= .8) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(n.x, n.y, core, 0, 7); ctx.fill(); }
+    if (!dim && ((!near && n.r * view.k > 7) || (named && named.has(n)) || (hit && hit.has(n)))) labels.push(n); }
+  ctx.globalAlpha = 1;
+  if (labels.length > LABELS) { labels.sort((a, b) => b.seen - a.seen); labels.length = LABELS; }
+  ctx.fillStyle = '#e4e5de'; ctx.textAlign = 'center';
+  for (const n of labels) { ctx.font = `${(n.r > 9 ? 12 : 10) / view.k}px ui-monospace,Menlo,monospace`;
+    const label = n.name.length > 34 ? n.name.slice(0, 33) + '…' : n.name; ctx.fillText(n.r > 9 ? label.toUpperCase() : label, n.x, n.y + n.r + 12 / view.k); }
+  ctx.restore(); }
+const LABELS = 120;
+let warm = 0, last = '', asleep = false, quick = false;
 const busy = () => warm > 0 || heat > .021 || drag;
 function keep() { if (!nodes.length || warm > 0) return; const out = {}; D.nodes.forEach(n => { if (kept[n.id]) out[n.id] = kept[n.id]; }); nodes.forEach(n => { out[n.id] = {x: Math.round(n.x), y: Math.round(n.y)}; });
   kept = out; try { localStorage.setItem('registry-layout', JSON.stringify(out)); } catch (e) {} }
 function loop() {
-  if (document.getElementById('graph').classList.contains('on')) {
+  const on = document.getElementById('graph').classList.contains('on');
+  if (on) {
     const moving = busy(), t0 = performance.now();
-    if (moving) { do { step(); if (warm > 0) warm--; } while (busy() && !drag && performance.now() - t0 < 14); if (!busy()) keep(); }
+    if (moving) { do { step(); if (quick) heat = Math.max(.02, heat * .945); if (warm > 0) warm--; } while (busy() && !drag && performance.now() - t0 < 14); if (!busy()) keep(); }
     const now = [view.x, view.y, view.k, Wd, Ht, picked && picked.id, query, relation, focus, nodes.length].join('|');
     if (moving || now !== last) { draw(); last = now; } }
+  if (!on || (!busy() && !pan)) { asleep = true; return; }
   requestAnimationFrame(loop); }
+const wake = () => { if (asleep) { asleep = false; requestAnimationFrame(loop); } };
+['mousedown', 'mousemove', 'mouseup', 'wheel', 'click', 'input', 'keydown', 'resize', 'touchstart', 'visibilitychange'].forEach(t => addEventListener(t, wake, true));
 const at = e => { const r = cv.getBoundingClientRect(); return {x: (e.clientX - r.left - Wd / 2 - view.x) / view.k, y: (e.clientY - r.top - Ht / 2 - view.y) / view.k}; };
 const find = p => nodes.find(n => (n.x - p.x) ** 2 + (n.y - p.y) ** 2 < (n.r + 4 / view.k) ** 2);
 cv.onmousedown = e => { drag = find(at(e)); pan = drag ? null : {x: e.clientX - view.x, y: e.clientY - view.y}; moved = false; };
@@ -422,7 +437,7 @@ cv.addEventListener('wheel', e => { e.preventDefault(); view.k = Math.min(6, Mat
 document.getElementById('zi').onclick = () => view.k = Math.min(6, view.k * 1.2);
 document.getElementById('zo').onclick = () => view.k = Math.max(.15, view.k / 1.2);
 document.getElementById('zr').onclick = () => { view = {x: 0, y: 0, k: .55}; picked = null; relation = null; focus = false; side(); };
-document.getElementById('q').oninput = e => { query = e.target.value.trim().toLowerCase(); };
+document.getElementById('q').oninput = e => { query = e.target.value.trim().toLowerCase(); seek(); };
 function side() { const el = document.getElementById('side'); if (!picked) { el.style.display = 'none'; return; }
   const all = D.links.filter(l => l.s === picked.id || l.t === picked.id), groups = {};
   all.forEach(l => { const k = (l.s === picked.id ? '→ ' : '← ') + l.k; (groups[k] = groups[k] || []).push(l); });

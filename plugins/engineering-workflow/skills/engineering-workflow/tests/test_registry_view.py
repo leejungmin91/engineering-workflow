@@ -196,6 +196,45 @@ class LoadTests(unittest.TestCase):
         self.assertTrue(all(0 <= d < 400 for d in got["seeded"]["far"]), got)
         self.assertEqual(got["broken"]["k"], 400, got)
 
+    @unittest.skipUnless(CHROME.is_file(), "Google Chrome is not installed")
+    def test_a_graph_with_a_saved_layout_does_no_layout_work_and_stops_its_frame_loop(self):
+        import subprocess
+        page = judge_page([]).replace("open('judge');", "open('graph');")
+        data = json.loads(page.split("const D = ", 1)[1].split(", W = ", 1)[0])
+        data["nodes"] = [{"id": f"task:t{i}", "type": "task", "name": f"t{i}", "degree": 1} for i in range(400)]
+        data["links"] = [{"s": f"task:t{i}", "t": f"task:t{i + 200}", "k": "x"} for i in range(200)]
+        page = page.split("const D = ", 1)[0] + "const D = " + view.script_json(data) + ", W = " + page.split(", W = ", 1)[1]
+        seed = {f"task:t{i}": {"x": (i % 20) * 40 - 400, "y": (i // 20) * 40 - 400} for i in range(400)}
+        frames = "<script>window.frameCount = 0; window.requestAnimationFrame = f => { window.frameCount++; return setTimeout(() => f(performance.now()), 16); };</script>"
+        probe = ("<script>addEventListener('load',()=>setTimeout(()=>{const before=window.frameCount;"
+                 "dispatchEvent(new Event('pagehide'));const L=JSON.parse(localStorage.getItem('registry-layout')||'{}');"
+                 "document.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}));"
+                 "setTimeout(()=>{document.title='W'+JSON.stringify({frames:before,woke:window.frameCount-before,"
+                 "same:Object.keys(L).length===400&&L['task:t399'].x===360&&L['task:t399'].y===360,"
+                 "ink:document.getElementById('cv').getContext('2d').getImageData(0,0,2560,1800).data.some(v=>v>0)});},500);},15000));</script>")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "graph.html"
+            pre = frames + f"<script>localStorage.setItem('registry-layout', {json.dumps(json.dumps(seed))});</script>"
+            path.write_text(page.replace("<script>\n(() => {", pre + "<script>\n(() => {", 1).replace("</body>", probe + "</body>"), encoding="utf-8")
+            result = subprocess.run([str(CHROME), "--headless=new", "--disable-gpu", f"--user-data-dir={folder}/profile",
+                                     "--window-size=1280,900", "--virtual-time-budget=30000", "--dump-dom", path.as_uri()],
+                                    capture_output=True, text=True, timeout=180)
+        found = re.search(r"<title>W(\{.*?\})</title>", result.stdout)
+        self.assertIsNotNone(found, result.stderr[-500:])
+        got = json.loads(found.group(1))
+        self.assertLess(got["frames"], 10, got)
+        self.assertTrue(got["same"], got)
+        self.assertTrue(got["ink"], got)
+        self.assertGreaterEqual(got["woke"], 1, got)
+        self.assertLess(got["woke"], 5, got)
+
+    def test_the_search_match_is_worked_out_once_per_change_and_labels_are_capped(self):
+        source = view.PAGE[view.PAGE.index("function draw()"):view.PAGE.index("function loop()")]
+        self.assertNotIn("toLowerCase().includes(query)", source)
+        self.assertIn("labels.length = LABELS", source)
+        self.assertIn("const m = n.r * 2.4 + 100 / view.k; if (n.x < x0 - m || n.x > x1 + m || n.y < y0 - m || n.y > y1 + m) continue;", source)
+        self.assertIn("query = e.target.value.trim().toLowerCase(); seek(); }", view.PAGE)
+
     def test_a_resize_redraws_the_canvas(self):
         source = view.PAGE[view.PAGE.index("function size()"):view.PAGE.index("function draw()")]
         self.assertIn("last = ''", source)
