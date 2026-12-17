@@ -75,6 +75,7 @@ Use project instructions, established tools, and the permissions already granted
 ## Work records
 
 - When a board task is finished, a fix may matter to other apps, or the user decides something that changes later work, write a work record in the same change: `python3 scripts/record.py new "<title>" --task <id> --skills <skills used>` with the body on standard input. See the [records guide](references/records.md).
+- When a finished task changed a screen of an app (Flutter, native, web; not Unity), keep one capture with `python3 scripts/board.py shot <task id> <picture>` so the dashboard's results page shows it. See the [board guide](references/board.md).
 - Keep the body under about fifteen lines: what was done, why, and what was tried and dropped. The title is the commit subject.
 - To recall earlier work, search the records before reading history files or old sessions.
 

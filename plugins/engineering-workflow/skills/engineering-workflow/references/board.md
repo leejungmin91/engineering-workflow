@@ -73,6 +73,18 @@ The overview shows, top first: one row of tabs shared with the registry and toke
 
 How long a task has been `doing` is kept in `<project>-<hash>.since` beside the pages: the first reading takes the start from the board file's git history (up to 300 commits, three seconds), later readings stamp the board file's time when a task first shows as `doing`. A task `doing` for three days or more is drawn dimmed with a clock, counted on the card and in the stalled tile, and named in the SessionStart hint so the session closes it, parks it, or says in its note what is still running. Use `doing` only for work a session is carrying out now; work that waits for the user or for a date is `parked` or `blocked`.
 
+## Result pictures
+
+A project page has tabs: the board, a results page, and the drafts page (each only when it has something). The results page shows what finished work looks like, newest day first, one card per task with up to four pictures and the task's title from the board. It gathers two things: pictures in `.harness/shots/<task id>/`, and pictures inside the project that a work record names. The overview card links to it with the number of cards.
+
+When a finished task changed a screen of an app (Flutter, native, or web), keep one capture of the result:
+
+```sh
+python3 scripts/board.py shot <task id> /path/to/capture.png
+```
+
+It copies the picture into `.harness/shots/<task id>/`, adds that folder to `.git/info/exclude` so pictures are not committed, and redraws the pages. Use a picture the check already made: a widget or golden test image, `xcrun simctl io booted screenshot`, `adb exec-out screencap -p`, or a headless browser capture. Do not capture Unity or other game-engine projects for this (user, 2026-12-17: launching the game per task costs too much); the SessionStart hint leaves the request out when the project holds a Unity `ProjectSettings/ProjectVersion.txt`. Pictures a Unity project's records already name still show.
+
 What the page shows, top first:
 
 - The title with what needs the user: the number of decisions and of blocked tasks, or a "nothing blocked" chip. Beside it, how long ago the board file changed; it turns amber after a day.

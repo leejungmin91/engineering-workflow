@@ -920,6 +920,168 @@ class BoardTests(Case):
         self.assertIn('<a href="index.html">All boards</a><a href="registry.html">Registry</a>'
                       '<a href="tokens.html" aria-current="page">Tokens</a>', tokens)
 
+    def test_result_pictures_of_tasks_show_on_their_own_page(self):
+        self.save([task("a", "done", title="Login screen"), task("b", "done", title="List screen"), task("c")], lang="ko")
+        content = self.page()
+        self.assertNotIn("-results.html", content)
+        self.assertFalse(list(self.home.glob("*-results.html")))
+        outside = self.root.parent / "secret.png"
+        outside.write_bytes(b"secret")
+        shot = self.root.parent / "login.png"
+        shot.write_bytes(b"login-picture")
+        saved = board.save_shot(self.path, "a", [str(shot)])
+        self.assertEqual(saved, [self.root / ".harness" / "shots" / "a" / "login.png"])
+        (self.root / "docs").mkdir()
+        (self.root / "docs" / "list.png").write_bytes(b"list-picture")
+        (self.root / ".harness" / "shots" / "a" / "link.png").symlink_to(outside)
+        (self.root / ".harness" / "shots" / "bad name").mkdir()
+        (self.root / ".harness" / "shots" / "bad name" / "x.png").write_bytes(b"bad")
+        records = self.root / ".harness" / "records"
+        records.mkdir()
+        (records / "2026-12-01-list.md").write_text(
+            "---\nid: x\ntitle: \"List rows\"\ntask: \"b\"\n---\nSee docs/list.png and ../secret.png and docs/none.png and "
+            ".harness/shots/a/login.png\n", encoding="utf-8")
+        (records / "2026-12-02-words.md").write_text("---\nid: y\ntitle: \"No picture\"\n---\nbody\n", encoding="utf-8")
+        content = self.page()
+        name = next(self.home.glob("app-*.json")).stem
+        self.assertIn(f'<a href="{name}.html" aria-current="page">보드</a><a href="{name}-results.html">결과 화면 2</a>', content)
+        results = (self.home / f"{name}-results.html").read_text(encoding="utf-8")
+        self.assertEqual(results.count('<article class="shot2">'), 2)
+        self.assertEqual(results.count("<img "), 2)
+        self.assertNotIn("그림 2장", results)
+        self.assertIn('<span class="id">a</span><b>Login screen</b>', results)
+        self.assertIn('<span class="id">b</span><b>List screen</b>', results)
+        self.assertLess(results.index("Login screen"), results.index("List screen"))
+        self.assertIn('<h2 class="day">2026-12-01</h2>', results)
+        self.assertIn(f'<a href="{name}-results.html" aria-current="page">결과 화면 2</a>', results)
+        copies = sorted(path.read_bytes() for path in (self.home / "assets").iterdir() if not path.name.startswith("."))
+        self.assertEqual(copies, [b"list-picture", b"login-picture"])
+        listing = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn(f'href="{name}-results.html">', listing)
+        self.assertRegex(listing, r'aria-label="결과 화면">.*?</svg>2</a>')
+        for bad in (("zz", [str(shot)]), ("a", [str(self.path)]), ("a", [str(self.root / "none.png")])):
+            with self.assertRaises(ValueError):
+                board.save_shot(self.path, *bad)
+        data = json.loads((self.home / f"{name}.json").read_text(encoding="utf-8"))
+        for change in ({"results": "javascript:alert(1)"}, {"shots": "<b>"}, {"shots": -1}):
+            (self.home / "foreign-00000000.json").write_text(json.dumps({**data, "title": "Foreign", **change}), encoding="utf-8")
+            self.page()
+            self.assertNotIn("Foreign", (self.home / "index.html").read_text(encoding="utf-8"))
+
+    def test_the_shot_command_keeps_pictures_out_of_git_and_redraws(self):
+        if not shutil.which("git"):
+            self.skipTest("git is not installed")
+        self.save([task("a", "done")])
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        subprocess.run(["git", "-C", str(self.root), "init", "-q"], check=True, capture_output=True, env=env)
+        shot = self.root.parent / "one.png"
+        shot.write_bytes(b"one")
+        for _ in range(2):
+            result = subprocess.run([sys.executable, str(SCRIPT), "shot", "a", str(shot), "--board", str(self.path)],
+                                    capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr[-300:])
+        self.assertEqual(result.stdout.strip(), str(self.root / ".harness" / "shots" / "a" / "one.png"))
+        self.assertEqual((self.root / ".git" / "info" / "exclude").read_text(encoding="utf-8").count(".harness/shots/"), 1)
+        status = subprocess.run(["git", "-C", str(self.root), "status", "--porcelain", "-uall"], capture_output=True, text=True,
+                                env=env).stdout
+        self.assertNotIn("shots", status)
+        self.assertEqual(len(list(self.home.glob("app-*-results.html"))), 1)
+        result = subprocess.run([sys.executable, str(SCRIPT), "shot", "zz", str(shot), "--board", str(self.path)],
+                                capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no task zz", result.stderr)
+
+    def test_session_start_asks_for_a_capture_in_app_projects_and_not_in_unity_ones(self):
+        self.save([task("a")])
+        event = {"hook_event_name": "SessionStart", "cwd": str(self.root)}
+        self.assertIn(" shot <task id> <picture>.", board.hook(event)["hookSpecificOutput"]["additionalContext"])
+        (self.root / "game" / "ProjectSettings").mkdir(parents=True)
+        (self.root / "game" / "ProjectSettings" / "ProjectVersion.txt").write_text("m_EditorVersion: 6000.0.1f1\n", encoding="utf-8")
+        self.assertNotIn("shot <task id>", board.hook(event)["hookSpecificOutput"]["additionalContext"])
+
+    def test_a_task_gets_one_result_card_from_its_shots_and_records(self):
+        self.save([task("a", "done", title="Login screen"), task("b", "done", title="List screen")])
+        (self.root / ".harness" / "drafts.json").write_text(json.dumps({"folders": [], "chosen": []}), encoding="utf-8")
+        docs = self.root / "docs"
+        docs.mkdir()
+        for name in ("one.png", "two.png", "login screen.png", "three.png"):
+            (docs / name).write_bytes(name.encode())
+        shot = self.root.parent / "cap.png"
+        shot.write_bytes(b"cap")
+        board.save_shot(self.path, "a", [str(shot)])
+        records = self.root / ".harness" / "records"
+        records.mkdir()
+        (records / "2026-12-03-a.md").write_text("---\ntitle: \"A\"\ntask: \"a\"\n---\nSee `docs/login screen.png`, docs/one.png.\n",
+                                                 encoding="utf-8")
+        (records / "2026-12-04-b.md").write_text("---\ntitle: \"B1\"\ntask: \"b\"\n---\n![x](docs/two.png)\n", encoding="utf-8")
+        (records / "2026-12-05-b.md").write_text("---\ntitle: \"B2\"\ntask: \"b\"\n---\ndocs/three.png docs/two.png\n", encoding="utf-8")
+        for number in range(300):
+            (records / f"2026-11-01-long{number:03}.md").write_text("---\ntitle: \"L\"\n---\n" + "a/" * 2048 + "\n", encoding="utf-8")
+        started = time.monotonic()
+        cards = board.result_cards(self.root, board.load(self.path))
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual([(card["task"], card["count"], card["day"]) for card in cards],
+                         [("a", 3, time.strftime("%Y-%m-%d")), ("b", 2, "2026-12-05")])
+        self.assertEqual([path.name for path in cards[0]["files"]], ["cap.png", "login screen.png", "one.png"])
+        self.page()
+        name = next(self.home.glob("app-*.json")).stem
+        drafts = (self.home / f"{name}-drafts.html").read_text(encoding="utf-8")
+        self.assertIn(f'<a href="{name}.html">Board</a><a href="{name}-results.html">Results 2</a>'
+                      f'<a href="{name}-drafts.html" aria-current="page">Drafts</a>', drafts)
+
+    def test_a_saved_shot_never_replaces_another_picture_or_follows_a_link(self):
+        self.save([task("a", "done")])
+        first, second = self.root.parent / "one" / "cap.png", self.root.parent / "two" / "cap.png"
+        for path, content in ((first, b"first"), (second, b"second")):
+            path.parent.mkdir()
+            path.write_bytes(content)
+        folder = self.root / ".harness" / "shots" / "a"
+        saved = board.save_shot(self.path, "a", [str(first), str(second), str(first)])
+        self.assertEqual([path.name for path in saved], ["cap.png", "cap-2.png", "cap.png"])
+        self.assertEqual((folder / "cap.png").read_bytes(), b"first")
+        self.assertEqual((folder / "cap-2.png").read_bytes(), b"second")
+        outside = self.root.parent / "keep.png"
+        outside.write_bytes(b"keep")
+        (folder / "new.png").symlink_to(outside)
+        third = self.root.parent / "one" / "new.png"
+        third.write_bytes(b"third")
+        saved = board.save_shot(self.path, "a", [str(third)])
+        self.assertEqual(outside.read_bytes(), b"keep")
+        self.assertEqual(saved[0].name, "new-2.png")
+        self.assertEqual(sorted(path.name for path in folder.iterdir()), ["cap-2.png", "cap.png", "new-2.png", "new.png"])
+        self.save([task("a", "done"), task("z", "done")])
+        (self.root.parent / "elsewhere").mkdir()
+        (self.root / ".harness" / "shots" / "z").symlink_to(self.root.parent / "elsewhere")
+        with self.assertRaises(ValueError):
+            board.save_shot(self.path, "z", [str(first)])
+        self.assertEqual(list((self.root.parent / "elsewhere").iterdir()), [])
+
+    def test_shots_stay_out_of_git_in_a_worktree_and_when_some_pictures_are_already_ignored(self):
+        if not shutil.which("git"):
+            self.skipTest("git is not installed")
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+
+        def git(where, *args):
+            return subprocess.run(["git", "-C", str(where), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                                  check=True, capture_output=True, text=True, env=env).stdout
+
+        self.save([task("a", "done")])
+        (self.root / ".gitignore").write_text("*.png\n", encoding="utf-8")
+        git(self.root, "init", "-q")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-q", "-m", "first")
+        png, jpg = self.root.parent / "one.png", self.root.parent / "two.jpg"
+        png.write_bytes(b"png")
+        jpg.write_bytes(b"jpg")
+        with mock.patch.dict(os.environ, env):
+            tree = self.root.parent / "tree"
+            git(self.root, "worktree", "add", "-q", str(tree))
+            board.save_shot(tree / ".harness" / "board.json", "a", [str(png), str(jpg)])
+            self.assertNotIn("shots", git(tree, "status", "--porcelain", "-uall"))
+            board.save_shot(self.path, "a", [str(png), str(jpg)])
+            self.assertNotIn("shots", git(self.root, "status", "--porcelain", "-uall"))
+        self.assertEqual((self.root / ".git" / "info" / "exclude").read_text(encoding="utf-8").count(".harness/shots/"), 1)
+
     def test_later_must_be_true_or_false(self):
         self.save([task("a")], later="yes")
         with self.assertRaises(ValueError):

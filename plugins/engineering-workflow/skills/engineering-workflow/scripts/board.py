@@ -38,7 +38,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry", "checks": "Harness checks", "tokens": "Tokens", "released": "Released", "hold": "On hold", "stalledTasks": "Stalled tasks", "today": "today", "days": "{n} d", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry", "checks": "Harness checks", "tokens": "Tokens", "results": "Results", "board": "Board", "pictures": "{n} pictures", "released": "Released", "hold": "On hold", "stalledTasks": "Stalled tasks", "today": "today", "days": "{n} d", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -51,7 +51,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부", "checks": "하네스 점검", "tokens": "토큰", "released": "배포됨", "hold": "보류", "stalledTasks": "멈춘 것 같은 작업", "today": "오늘", "days": "{n}일째", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부", "checks": "하네스 점검", "tokens": "토큰", "results": "결과 화면", "board": "보드", "pictures": "그림 {n}장", "released": "배포됨", "hold": "보류", "stalledTasks": "멈춘 것 같은 작업", "today": "오늘", "days": "{n}일째", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -811,6 +811,7 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
     "ship": '<path d="M12 15.5V3.5M7 8.5l5-5 5 5M4.5 20.5h15"/>',
     "pause": '<path d="M8 5v14M16 5v14"/>',
+    "image": '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5.5-5 3.5 3 3-2.5 4 4"/>',
 }
 
 
@@ -1012,7 +1013,7 @@ def focus(board):
     return states, doing, upcoming, waiting
 
 
-def render(board, root, stamp, refresh=5, at=0):
+def render(board, root, stamp, refresh=5, at=0, tabs=None):
     words = LABELS[board["lang"]]
     esc = html.escape
     tally, total, percent = counts(board)
@@ -1045,7 +1046,9 @@ def render(board, root, stamp, refresh=5, at=0):
     head = (f"<header><h1>{esc(board['title'])}</h1>{''.join(marks)}<span class=\"spacer\"></span>"
             f"{fresh(at, words)}<a class=\"meta\" href=\"index.html\">{esc(words['all'])}</a>"
             + (f"<div class=\"wide\">{shipped}</div>" if shipped else "")
-            + f"<div class=\"meta wide\">{esc(str(root))} · {esc(stamp)}</div></header>")
+            + f"<div class=\"meta wide\">{esc(str(root))} · {esc(stamp)}</div>"
+            + (f"<div class=\"wide\">{project_tabs('board', tabs[0], words, tabs[1], tabs[2])}</div>"
+               if tabs and (tabs[1] or tabs[2]) else "") + "</header>")
     now = (f"<div class=\"card\"><h2>{esc(words['now'])}</h2><ul>"
            + ("".join(running(task) for task in doing) or f"<li class=\"quiet\">{esc(words['idle'])}</li>") + "</ul></div>")
     upcoming_html = "".join(line(task) for task in upcoming[:3]) or "".join(held(task) for task in waiting[:2])
@@ -1239,7 +1242,7 @@ def base_of(root):
     return Path(root).resolve()
 
 
-def drafts_page(root, folder, lang):
+def drafts_page(root, folder, lang, shots=0):
     config = draft_config(root)
     if config is None:
         return None
@@ -1255,18 +1258,221 @@ def drafts_page(root, folder, lang):
     rest = [rel for rel in found if rel not in picks]
     top = "".join(draft_block(root, folder, rel, True, words) for rel in picks) or f"<p class=\"quiet\">{esc(words['nochosen'])}</p>"
     bottom = "".join(draft_block(root, folder, rel, False, words) for rel in rest)
-    body = (f"<header><h1>{esc(Path(root).name)} · {esc(words['drafts'])}</h1>"
-            f"<a class=\"chip\" href=\"index.html\">{esc(words['all'])}</a></header>"
+    body = (f"<header><h1>{esc(Path(root).name)}</h1><span class=\"spacer\"></span>"
+            f"<a class=\"meta\" href=\"index.html\">{esc(words['all'])}</a>"
+            f"<div class=\"wide\">{project_tabs('drafts', slug(root), words, shots, True)}</div></header>"
             f"<div class=\"card chosen\"><h2>{esc(words['chosen'])}</h2>{top}</div>"
             f"<div class=\"card\"><h2>{esc(words['archived'])} ({len(rest)})</h2>{bottom}</div>")
     return page(f"{Path(root).name} {words['drafts']}", body, 0, lang).replace("</style>", DRAFT_STYLE + "</style>", 1)
 
 
-def drafts_content(root, folder, lang, name):
+def drafts_content(root, folder, lang, name, shots=0):
     try:
-        return drafts_page(root, folder, lang)
+        return drafts_page(root, folder, lang, shots)
     except (OSError, ValueError, KeyError, TypeError, RecursionError, RuntimeError) as problem:
         return page(f"{name} drafts", f"<p class=\"quiet\">{html.escape(str(problem)[:300] or type(problem).__name__)}</p>", 0, lang)
+
+
+SHOTS = Path(".harness") / "shots"
+RESULT_CARDS = 90
+RESULT_PICTURES = 4
+RESULT_RECORDS = 600
+RESULT_SECONDS = 3.0
+RECORD_BYTES = 256 * 1024
+RESULT_STYLE = """
+h2.day{font-size:13px;color:var(--muted);font-weight:600;margin:22px 0 10px;font-variant-numeric:tabular-nums}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.shot2{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);overflow:hidden;min-width:0}
+.shot2 .pics{display:flex;gap:2px;background:rgba(127,127,127,.14)}
+.shot2 .pics a{flex:1;min-width:0;display:block}.shot2 .pics img{display:block;width:100%;height:240px;object-fit:contain}
+.shot2 .t{padding:10px 12px 12px}.shot2 .t b{font-weight:600}
+@media (max-width:900px){.shots{grid-template-columns:repeat(2,1fr)}}@media (max-width:560px){.shots{grid-template-columns:1fr}}
+"""
+RECORD_HEAD = re.compile(r'^(title|task):[ \t]*"?(.*?)"?[ \t]*$', re.M)
+
+
+def is_unity(root):
+    base = Path(root)
+    mark = Path("ProjectSettings") / "ProjectVersion.txt"
+    try:
+        return (base / mark).is_file() or any((child / mark).is_file() for child in base.iterdir() if child.is_dir())
+    except OSError:
+        return False
+
+
+def result_cards(root, board):
+    base = Path(root).resolve()
+    titles = {task["id"]: task["title"] for task in board["tasks"]}
+    cards, used, by_task = [], set(), {}
+    folder = base / SHOTS
+    try:
+        groups = sorted(child for child in folder.iterdir() if child.is_dir() and not child.is_symlink() and ID.fullmatch(child.name))
+    except OSError:
+        groups = []
+    for group in groups:
+        try:
+            files = [path for path in sorted(group.iterdir(), key=lambda path: natural(path.name))
+                     if path.suffix.lower() in PICTURE_KINDS and path.is_file() and not path.is_symlink()]
+            newest = max((path.stat().st_mtime for path in files), default=0)
+        except OSError:
+            continue
+        if not files:
+            continue
+        used.update(files)
+        card = {"day": datetime.fromtimestamp(newest).strftime("%Y-%m-%d"), "at": newest, "task": group.name,
+                "title": titles.get(group.name, ""), "files": files}
+        by_task[group.name] = card
+        cards.append(card)
+    try:
+        records = sorted((base / ".harness" / "records").glob("*.md"), key=lambda path: path.name, reverse=True)[:RESULT_RECORDS]
+    except OSError:
+        records = []
+    deadline = time.monotonic() + RESULT_SECONDS
+    for order, path in enumerate(records):
+        if time.monotonic() > deadline:
+            break
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                body = handle.read(RECORD_BYTES)
+        except OSError:
+            continue
+        head = dict(RECORD_HEAD.findall(body[:4000]))
+        files = []
+        for found in PATH_WORD.finditer(body):
+            word = (found.group(1) or found.group(2)).strip().rstrip(".:")
+            if not word.lower().endswith(PICTURE_KINDS):
+                continue
+            try:
+                target = (base / word).resolve()
+                target.relative_to(base)
+                if target.is_file() and target not in used and target not in files:
+                    files.append(target)
+            except (OSError, ValueError, RuntimeError):
+                continue
+        if not files:
+            continue
+        task = head.get("task", "") if ID.fullmatch(head.get("task", "")) else ""
+        known = by_task.get(task) if task else None
+        if known:
+            known["files"] += [target for target in files if target not in known["files"]]
+            known["day"] = max(known["day"], path.name[:10])
+            continue
+        card = {"day": path.name[:10], "at": -order, "task": task, "title": titles.get(task) or head.get("title") or path.stem,
+                "files": files}
+        if task:
+            by_task[task] = card
+        cards.append(card)
+    for card in cards:
+        card["count"] = len(card["files"])
+        card["files"] = card["files"][:RESULT_PICTURES]
+    cards.sort(key=lambda card: (card["day"], card["at"]), reverse=True)
+    return cards[:RESULT_CARDS]
+
+
+def project_tabs(current, name, words, shots, drafts):
+    shown = [("board", f"{name}.html", words["board"], True),
+             ("results", f"{name}-results.html", f"{words['results']} {shots}" if shots else words["results"], shots > 0),
+             ("drafts", f"{name}-drafts.html", words["drafts"], drafts)]
+    return "<nav class=\"site\">" + "".join(
+        f"<a href=\"{html.escape(link)}\"{' aria-current=\"page\"' if key == current else ''}>{html.escape(label)}</a>"
+        for key, link, label, on in shown if on or key == current) + "</nav>"
+
+
+def results_page(root, folder, board, name, drafts):
+    words = LABELS[board["lang"]]
+    esc = html.escape
+    base = Path(root).resolve()
+    blocks, day, shown = "", None, 0
+    for card in result_cards(root, board):
+        pics = ""
+        for path in card["files"]:
+            try:
+                if path.stat().st_size > PICTURE_BYTES:
+                    continue
+                copied = keep_copy(path, base, Path(folder) / "assets")
+            except OSError:
+                continue
+            pics += (f"<a href=\"assets/{copied.name}\" target=\"_blank\"><img src=\"assets/{copied.name}\" loading=\"lazy\" "
+                     f"alt=\"{esc(path.name)}\"></a>")
+        if not pics:
+            continue
+        if card["day"] != day:
+            blocks += ("</div>" if day else "") + f"<h2 class=\"day\">{esc(card['day'])}</h2><div class=\"shots\">"
+            day = card["day"]
+        more = f"<div class=\"meta\">{esc(words['pictures'].format(n=card['count']))}</div>" if card["count"] > 1 else ""
+        mark = f"<span class=\"id\">{esc(card['task'])}</span>" if card["task"] else ""
+        blocks += (f"<article class=\"shot2\"><div class=\"pics\">{pics}</div><div class=\"t\">{mark}"
+                   f"<b>{esc(card['title'])}</b>{more}</div></article>")
+        shown += 1
+    if not shown:
+        return None, 0
+    body = (f"<header><h1>{esc(board['title'])}</h1><span class=\"spacer\"></span>"
+            f"<a class=\"meta\" href=\"index.html\">{esc(words['all'])}</a>"
+            f"<div class=\"wide\">{project_tabs('results', name, words, shown, drafts)}</div></header>{blocks}</div>")
+    content = page(f"{board['title']} · {words['results']}", body, 0, board["lang"]).replace("</style>", RESULT_STYLE + "</style>", 1)
+    content.encode("utf-8")
+    return content, shown
+
+
+def results_content(root, folder, board, name, drafts):
+    try:
+        return results_page(root, folder, board, name, drafts)
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, RuntimeError):
+        return None, 0
+
+
+def file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def save_shot(board_path, task, files):
+    board_path = Path(os.path.abspath(board_path))
+    root = board_path.parent.parent if board_path.parent.name == BOARD.parent.name else board_path.parent
+    if task not in {item["id"] for item in load(board_path)["tasks"]}:
+        raise ValueError(f"no task {task} on the board")
+    sources = [Path(os.path.abspath(name)) for name in files]
+    for source in sources:
+        if source.suffix.lower() not in PICTURE_KINDS or not source.is_file():
+            raise ValueError(f"not a picture file: {source}")
+        if source.stat().st_size > PICTURE_BYTES:
+            raise ValueError(f"picture is larger than {PICTURE_BYTES // (1024 * 1024)} MB: {source}")
+    target = root / SHOTS / task
+    target.mkdir(parents=True, exist_ok=True)
+    if target.resolve() != root.resolve() / SHOTS / task:
+        raise ValueError(f"{(SHOTS / task).as_posix()} leads outside the project")
+    saved = []
+    for source in sources:
+        digest = file_digest(source)
+        place, number = target / source.name, 1
+        while place.is_symlink() or (place.exists() and file_digest(place) != digest):
+            number += 1
+            place = target / f"{source.stem}-{number}{source.suffix}"
+        if not place.exists():
+            with tempfile.NamedTemporaryFile("wb", dir=target, prefix=".incoming-", delete=False) as handle:
+                temporary = Path(handle.name)
+            try:
+                shutil.copyfile(source, temporary)
+                temporary.replace(place)
+            finally:
+                temporary.unlink(missing_ok=True)
+        saved.append(place)
+    try:
+        common = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-common-dir"], capture_output=True, text=True,
+                                timeout=5, check=True).stdout.strip()
+        ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", str(target / "probe")], capture_output=True,
+                                 timeout=5).returncode == 0
+        if common and not ignored:
+            exclude = (root / common if not Path(common).is_absolute() else Path(common)) / "info" / "exclude"
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with open(exclude, "a", encoding="utf-8") as handle:
+                handle.write(f"\n{SHOTS.as_posix()}/\n")
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return saved
 
 
 CANDIDATES = "candidates.json"
@@ -1386,6 +1592,8 @@ def overview(entries, lang, refresh=5, registry=False, candidates=(), checks=(),
         stale = old(entry)
         found.append(f"<span class=\"chip old\"{'' if stale else ' hidden'}>{icon('clock', words['stalledTasks'])}"
                      f"<span class=\"n\">{stale}</span></span>")
+        if entry.get("shots") and entry.get("results"):
+            found.append(f"<a class=\"chip\" href=\"{esc(entry['results'])}\">{icon('image', words['results'])}{entry['shots']}</a>")
         if entry.get("drafts") and PAGE.fullmatch(str(entry["drafts"])):
             found.append(f"<a class=\"chip\" href=\"{esc(entry['drafts'])}\">{esc(words['drafts'])}</a>")
         return "".join(found)
@@ -1488,6 +1696,11 @@ def extras(entry):
     entry.setdefault("release", {})
     entry.setdefault("now", [])
     entry.setdefault("since", [])
+    entry.setdefault("results", "")
+    entry.setdefault("shots", 0)
+    if not (type(entry["shots"]) is int and 0 <= entry["shots"] <= RESULT_CARDS and isinstance(entry["results"], str)
+            and (not entry["results"] or PAGE.fullmatch(entry["results"]))):
+        return False
     release, now, since = entry["release"], entry["now"], entry["since"]
     if not (isinstance(entry["stage"], str) and entry["stage"] in STAGES and isinstance(release, dict) and isinstance(now, list)
             and isinstance(since, list) and len(since) <= SINCE_KEPT and all(type(value) is int and value >= 0 for value in since)):
@@ -1585,16 +1798,19 @@ def publish(board_path, root=None, out=None):
         board_path.parent.parent if board_path.parent.name == BOARD.parent.name else board_path.parent)
     folder, name = (Path(out).parent, None) if out else (home(), slug(root))
     board, stamp, at = draw(board_path, root, folder, Path(out).name if out else f"{name}.html", keep=not out)
-    content = render(board, root, stamp, at=at)
     if out:
-        write(Path(out), content)
+        write(Path(out), render(board, root, stamp, at=at))
         return Path(out)
-    write(folder / f"{name}.html", content)
     entry = summary(board, root, board_path, name, stamp, at)
-    content = drafts_content(root, folder, board["lang"], name)
-    if content is not None:
-        write(folder / f"{name}-drafts.html", content)
+    results, shots = results_content(root, folder, board, name, (Path(root) / DRAFTS).is_file())
+    drafts = drafts_content(root, folder, board["lang"], name, shots)
+    write(folder / f"{name}.html", render(board, root, stamp, at=at, tabs=(name, shots, drafts is not None)))
+    if drafts is not None:
+        write(folder / f"{name}-drafts.html", drafts)
         entry["drafts"] = f"{name}-drafts.html"
+    entry["results"], entry["shots"] = (f"{name}-results.html", shots) if results else ("", 0)
+    if results:
+        write(folder / f"{name}-results.html", results)
     write(folder / f"{name}.json", json.dumps(entry, ensure_ascii=False))
     entries = []
     for listed in sorted(folder.glob("*.json")):
@@ -1609,17 +1825,22 @@ def publish(board_path, root=None, out=None):
             other = Path(entry["board"])
             config = Path(entry["root"]) / DRAFTS
             newest = max([other.stat().st_mtime] + ([config.stat().st_mtime] if config.is_file() else []))
-            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry or "since" not in entry
+            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry or "since" not in entry or "shots" not in entry
                      or "error" in entry or ("drafts" in entry) != config.is_file())
             if listed.stem != name and stale and slug(entry["root"]) == listed.stem:
                 try:
                     again, again_stamp, again_at = draw(other, Path(entry["root"]), folder, f"{listed.stem}.html")
-                    write(folder / f"{listed.stem}.html", render(again, Path(entry["root"]), again_stamp, at=again_at))
                     entry = summary(again, Path(entry["root"]), other, listed.stem, again_stamp, again_at)
-                    refreshed = drafts_content(Path(entry["root"]), folder, again["lang"], listed.stem)
+                    results, shots = results_content(Path(entry["root"]), folder, again, listed.stem, config.is_file())
+                    refreshed = drafts_content(Path(entry["root"]), folder, again["lang"], listed.stem, shots)
+                    write(folder / f"{listed.stem}.html", render(again, Path(entry["root"]), again_stamp, at=again_at,
+                                                                 tabs=(listed.stem, shots, refreshed is not None)))
                     if refreshed is not None:
                         write(folder / f"{listed.stem}-drafts.html", refreshed)
                         entry["drafts"] = f"{listed.stem}-drafts.html"
+                    entry["results"], entry["shots"] = (f"{listed.stem}-results.html", shots) if results else ("", 0)
+                    if results:
+                        write(folder / f"{listed.stem}-results.html", results)
                 except Exception as problem:
                     text = (str(problem)[:200] or type(problem).__name__).encode("utf-8", "backslashreplace")
                     entry["error"] = text.decode("utf-8")
@@ -1730,6 +1951,9 @@ def hook(event):
     show_when_work_starts(output, root, doing, open_page=name != "SessionStart")
     if name == "SessionStart":
         note = ""
+        capture = "" if is_unity(root) else (
+            " When a finished task changed an app screen, keep one capture of the result: "
+            f"python3 {Path(__file__).resolve()} shot <task id> <picture>.")
         try:
             old = stale_tasks(stamp_since(load(board_path), root, board_path, home()))
         except (OSError, ValueError, KeyError, TypeError):
@@ -1740,7 +1964,7 @@ def hook(event):
                     "if that is its real state, or keep it and say in its note what is still running.")
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
             f"Progress board: {BOARD.as_posix()} renders to {output}. Edit the JSON when a task changes state "
-            f"or a decision is parked or settled. Never edit the HTML.{note}")}}
+            f"or a decision is parked or settled. Never edit the HTML.{note}{capture}")}}
     return None
 
 
@@ -1784,7 +2008,20 @@ def main():
     draw.add_argument("--out", help="write the page here and skip the shared overview")
     draw.add_argument("--open", action="store_true", help="open the page in the default browser")
     commands.add_parser("hook", help="read a SessionStart, PostToolUse, or Stop hook event from standard input")
+    shot = commands.add_parser("shot", help="keep result pictures of a task in .harness/shots/<task>/ for the results page")
+    shot.add_argument("task")
+    shot.add_argument("pictures", nargs="+")
+    shot.add_argument("--board", default=str(BOARD))
     args = parser.parse_args()
+    if args.command == "shot":
+        try:
+            saved = save_shot(args.board, args.task, args.pictures)
+            publish(args.board)
+        except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+            print(f"INVALID: {type(error).__name__}: {error}", file=sys.stderr)
+            return 2
+        print("\n".join(str(path) for path in saved))
+        return 0
     if args.command == "hook":
         try:
             result = hook(json.load(sys.stdin))
