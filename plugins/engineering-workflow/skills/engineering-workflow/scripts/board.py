@@ -38,7 +38,7 @@ LABELS = {
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
-        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry", "checks": "Harness checks", "tokens": "Tokens", "results": "Results", "board": "Board", "pictures": "{n} pictures", "released": "Released", "hold": "On hold", "stalledTasks": "Stalled tasks", "today": "today", "days": "{n} d", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
+        "prev": "Previous", "nextpic": "Next", "candidates": "Candidate apps", "candidatesNote": "Ideas under review. No project exists yet.", "registry": "Registry", "checks": "Harness checks", "tokens": "Tokens", "results": "Results", "allTime": "All time", "find": "Task or title", "showMore": "More", "latest": "Latest", "noMatch": "Nothing matches.", "board": "Board", "pictures": "{n} pictures", "released": "Released", "hold": "On hold", "stalledTasks": "Stalled tasks", "today": "today", "days": "{n} d", "checksNote": "Quiet failures found by doctor.py. Each line goes away when its cause is fixed.",
         "broken": "Board error: showing the last good state",
         "listen": "Listen to the options", "listenAll": "{n} files, opens in a new tab", "skipped": "{n} files were left out because they are too large or too many.", "back": "Back to the board", "pick": "Tell the number of the one you pick.",
     },
@@ -51,7 +51,7 @@ LABELS = {
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
-        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부", "checks": "하네스 점검", "tokens": "토큰", "results": "결과 화면", "board": "보드", "pictures": "그림 {n}장", "released": "배포됨", "hold": "보류", "stalledTasks": "멈춘 것 같은 작업", "today": "오늘", "days": "{n}일째", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
+        "prev": "이전", "nextpic": "다음", "candidates": "후보 앱", "candidatesNote": "검토 중인 아이디어예요. 아직 프로젝트를 만들지 않았어요.", "registry": "등록부", "checks": "하네스 점검", "tokens": "토큰", "results": "결과 화면", "allTime": "전체 기간", "find": "작업 번호, 제목", "showMore": "더 보기", "latest": "가장 최근", "noMatch": "맞는 결과가 없어요.", "board": "보드", "pictures": "그림 {n}장", "released": "배포됨", "hold": "보류", "stalledTasks": "멈춘 것 같은 작업", "today": "오늘", "days": "{n}일째", "checksNote": "doctor.py가 찾은 조용한 실패예요. 원인을 고치면 줄이 사라져요.",
         "broken": "보드 오류: 마지막 정상 상태를 보여 줘요",
         "listen": "후보 듣기", "listenAll": "{n}개, 새 탭에서 열려요", "skipped": "{n}개는 너무 크거나 많아서 빠졌어요.", "back": "보드로 돌아가기", "pick": "마음에 드는 것의 번호를 알려 주세요.",
     },
@@ -240,6 +240,10 @@ if (viewer) {
   viewer.querySelector('.close').addEventListener('click', () => viewer.close());
   viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
   viewer.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') show(at - 1); if (e.key === 'ArrowRight') show(at + 1); });
+  let from = null;
+  viewer.addEventListener('touchstart', (e) => { from = e.touches[0].clientX; }, { passive: true });
+  viewer.addEventListener('touchend', (e) => { if (from === null) return; const moved = e.changedTouches[0].clientX - from; from = null;
+    if (Math.abs(moved) > 40 && group.length > 1) show(at + (moved < 0 ? 1 : -1)); });
 }
 const refresh = Number(document.body.dataset.refresh);
 if (refresh > 0) setInterval(() => { if (document.querySelector('dialog[open]')) return; document.querySelectorAll('details[id]').forEach((d) => { saved[d.id] = d.open; });
@@ -811,6 +815,9 @@ ICONS = {
     "clock": '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/>',
     "ship": '<path d="M12 15.5V3.5M7 8.5l5-5 5 5M4.5 20.5h15"/>',
     "pause": '<path d="M8 5v14M16 5v14"/>',
+    "check": '<circle cx="12" cy="12" r="9.5"/><path d="M8 12.5l3 3 5-6"/>',
+    "search": '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    "calendar": '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     "image": '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 18l5.5-5 3.5 3 3-2.5 4 4"/>',
 }
 
@@ -928,6 +935,15 @@ def page(title, body, refresh, lang="en"):
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             f"<title>{html.escape(title)}</title><style>{STYLE}</style></head>"
             f"<body data-refresh=\"{int(refresh)}\" data-stale=\"{STALE_DAYS}\"><main>{body}</main><script>{SCRIPT}</script></body></html>")
+
+
+def viewer(words):
+    esc = html.escape
+    return (f"<dialog class=\"viewer\" aria-label=\"{esc(words['picture'])}\"><div class=\"frame\"><img alt=\"\">"
+            f"<span class=\"tag one\" hidden>{esc(words['nowTag'])}</span><span class=\"tag two\" hidden>{esc(words['draftTag'])}</span></div><div class=\"bar2\">"
+            f"<button class=\"prev\" type=\"button\">{esc(words['prev'])}</button><span class=\"name\"></span>"
+            f"<button class=\"next\" type=\"button\">{esc(words['nextpic'])}</button>"
+            f"<button class=\"close\" type=\"button\">{esc(words['close'])}</button></div></dialog>")
 
 
 def fill(status):
@@ -1107,11 +1123,7 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
                     f"<div class=\"more\">{extra}</div>{thumbs}{fine}</div>")
     count = f"<span class=\"chip warn\">{len(asks)}</span>" if asks else ""
     if any(item.get("pictures") for item in board["decisions"]):
-        body += (f"<dialog class=\"viewer\" aria-label=\"{esc(words['picture'])}\"><div class=\"frame\"><img alt=\"\">"
-                 f"<span class=\"tag one\">{esc(words['nowTag'])}</span><span class=\"tag two\">{esc(words['draftTag'])}</span></div><div class=\"bar2\">"
-                 f"<button class=\"prev\" type=\"button\">{esc(words['prev'])}</button><span class=\"name\"></span>"
-                 f"<button class=\"next\" type=\"button\">{esc(words['nextpic'])}</button>"
-                 f"<button class=\"close\" type=\"button\">{esc(words['close'])}</button></div></dialog>")
+        body += viewer(words)
     body += (f"<section id=\"decisions\"><h2>{esc(words['decisions'])} {count}</h2>"
              + (f"<div class=\"decisions\">{''.join(asks)}</div>" if asks else f"<p class=\"quiet\">{esc(words['none'])}</p>")
              + "</section>")
@@ -1279,14 +1291,39 @@ RESULT_PICTURES = 4
 RESULT_RECORDS = 600
 RESULT_SECONDS = 3.0
 RECORD_BYTES = 256 * 1024
+RESULT_STEP = 20
 RESULT_STYLE = """
-h2.day{font-size:13px;color:var(--muted);font-weight:600;margin:22px 0 10px;font-variant-numeric:tabular-nums}
-.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.shot2{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);overflow:hidden;min-width:0}
-.shot2 .pics{display:flex;gap:2px;background:rgba(127,127,127,.14)}
-.shot2 .pics a{flex:1;min-width:0;display:block}.shot2 .pics img{display:block;width:100%;height:240px;object-fit:contain}
-.shot2 .t{padding:10px 12px 12px}.shot2 .t b{font-weight:600}
-@media (max-width:900px){.shots{grid-template-columns:repeat(2,1fr)}}@media (max-width:560px){.shots{grid-template-columns:1fr}}
+.rbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 18px}
+.rbar .sum{display:flex;gap:14px;color:var(--ink2);font-size:13px;font-variant-numeric:tabular-nums}
+.rbar .sum span,.rbar label{display:inline-flex;align-items:center;gap:6px}.rbar label{color:var(--muted)}
+.rbar select,.rbar input{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:0;border-radius:8px;
+box-shadow:inset 0 0 0 1px var(--ring);padding:6px 10px;min-height:34px}.rbar input{width:200px;max-width:100%}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}.rcard{min-width:0}
+.stage{position:relative;background:rgba(127,127,127,.10);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);overflow:hidden}
+.stage .top{position:absolute;left:14px;right:14px;top:10px;display:flex;justify-content:space-between;align-items:center;
+pointer-events:none;font-size:12px;color:var(--ink2)}.stage .top .n{display:inline-flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.stage .thumbs{display:flex;flex-wrap:nowrap;gap:12px;align-items:center;overflow-x:auto;padding:42px 18px 18px;margin:0;scroll-snap-type:x proximity}
+.stage .thumb{flex:0 0 auto;scroll-snap-align:center}.stage .thumb:first-child{margin-left:auto}.stage .thumb:last-child{margin-right:auto}
+.stage .thumb img{width:auto;height:auto;max-height:290px;max-width:440px}
+.rcard .t{padding:10px 2px 0}.rcard .t b{display:block;font-weight:600}
+.rcard .t .meta{display:flex;gap:8px;align-items:center;margin-top:2px;font-variant-numeric:tabular-nums}
+.rcard .latest{margin-left:auto;color:var(--doing);display:inline-flex;gap:4px;align-items:center}
+.rmore{display:block;margin:28px auto 0;font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:0;border-radius:8px;
+box-shadow:inset 0 0 0 1px var(--ring);padding:8px 20px;cursor:pointer}.rmore[hidden]{display:none}
+@media (max-width:760px){.gallery{grid-template-columns:1fr}.stage .thumb img{max-height:260px;max-width:280px}}
+"""
+RESULT_SCRIPT = """
+(() => {
+const cards = [...document.querySelectorAll('.rcard')], month = document.querySelector('#rmonth'), find = document.querySelector('#rfind');
+const more = document.querySelector('.rmore'), none = document.querySelector('.rnone');
+if (!month || !find || !more || !none) return;
+const step = Number(more.dataset.step) || 20; let shown = step;
+const draw = () => { const m = month.value, q = find.value.trim().toLowerCase(); let hit = 0;
+  cards.forEach((c) => { const ok = (!m || c.dataset.month === m) && (!q || c.dataset.text.includes(q)); if (ok) hit += 1; c.hidden = !ok || hit > shown; });
+  more.hidden = hit <= shown; none.hidden = hit > 0; };
+month.addEventListener('change', () => { shown = step; draw(); }); find.addEventListener('input', () => { shown = step; draw(); });
+more.addEventListener('click', () => { shown += step; draw(); }); draw();
+})();
 """
 RECORD_HEAD = re.compile(r'^(title|task):[ \t]*"?(.*?)"?[ \t]*$', re.M)
 
@@ -1382,9 +1419,9 @@ def results_page(root, folder, board, name, drafts):
     words = LABELS[board["lang"]]
     esc = html.escape
     base = Path(root).resolve()
-    blocks, day, shown = "", None, 0
+    blocks, months, shown, total = "", [], 0, 0
     for card in result_cards(root, board):
-        pics = ""
+        pics, count = "", 0
         for path in card["files"]:
             try:
                 if path.stat().st_size > PICTURE_BYTES:
@@ -1392,24 +1429,38 @@ def results_page(root, folder, board, name, drafts):
                 copied = keep_copy(path, base, Path(folder) / "assets")
             except OSError:
                 continue
-            pics += (f"<a href=\"assets/{copied.name}\" target=\"_blank\"><img src=\"assets/{copied.name}\" loading=\"lazy\" "
-                     f"alt=\"{esc(path.name)}\"></a>")
+            pics += (f"<button class=\"thumb\" type=\"button\" data-full=\"assets/{copied.name}\" data-name=\"{esc(card['title'])}\">"
+                     f"<img src=\"assets/{copied.name}\" loading=\"lazy\" alt=\"{esc(path.name)}\"></button>")
+            count += 1
         if not pics:
             continue
-        if card["day"] != day:
-            blocks += ("</div>" if day else "") + f"<h2 class=\"day\">{esc(card['day'])}</h2><div class=\"shots\">"
-            day = card["day"]
-        more = f"<div class=\"meta\">{esc(words['pictures'].format(n=card['count']))}</div>" if card["count"] > 1 else ""
-        mark = f"<span class=\"id\">{esc(card['task'])}</span>" if card["task"] else ""
-        blocks += (f"<article class=\"shot2\"><div class=\"pics\">{pics}</div><div class=\"t\">{mark}"
-                   f"<b>{esc(card['title'])}</b>{more}</div></article>")
+        month = card["day"][:7]
+        if month not in months:
+            months.append(month)
+        mark = f"<span class=\"id\">{esc(card['task'])}</span>" if card["task"] else "<span></span>"
+        latest = "" if shown else f"<span class=\"latest\">{icon('clock')}{esc(words['latest'])}</span>"
+        blocks += (f"<article class=\"rcard\" data-month=\"{esc(month)}\" data-text=\"{esc((card['task'] + ' ' + card['title']).lower())}\">"
+                   f"<div class=\"stage\"><div class=\"top\">{mark}<span class=\"n\">{icon('image', words['picture'])}{max(card['count'], count)}</span></div>"
+                   f"<div class=\"thumbs\">{pics}</div></div><div class=\"t\"><b>{esc(card['title'])}</b>"
+                   f"<div class=\"meta\"><span>{esc(card['day'])}</span>{latest}</div></div></article>")
         shown += 1
+        total += count
     if not shown:
         return None, 0
+    options = "".join(f"<option value=\"{esc(month)}\">{esc(month.replace('-', '.'))}</option>" for month in sorted(months, reverse=True))
+    tools = (f"<div class=\"rbar\"><div class=\"sum\"><span>{icon('check', words['tasks'])}{shown}</span>"
+             f"<span>{icon('image', words['picture'])}{total}</span></div><span class=\"spacer\"></span>"
+             f"<label>{icon('calendar')}<select id=\"rmonth\" aria-label=\"{esc(words['allTime'])}\">"
+             f"<option value=\"\">{esc(words['allTime'])}</option>{options}</select></label>"
+             f"<label>{icon('search')}<input id=\"rfind\" type=\"search\" placeholder=\"{esc(words['find'])}\" "
+             f"aria-label=\"{esc(words['find'])}\"></label></div>")
     body = (f"<header><h1>{esc(board['title'])}</h1><span class=\"spacer\"></span>"
             f"<a class=\"meta\" href=\"index.html\">{esc(words['all'])}</a>"
-            f"<div class=\"wide\">{project_tabs('results', name, words, shown, drafts)}</div></header>{blocks}</div>")
+            f"<div class=\"wide\">{project_tabs('results', name, words, shown, drafts)}</div></header>{tools}"
+            f"<div class=\"gallery\">{blocks}</div><p class=\"quiet rnone\" hidden>{esc(words['noMatch'])}</p>"
+            f"<button class=\"rmore\" type=\"button\" data-step=\"{RESULT_STEP}\" hidden>{esc(words['showMore'])}</button>{viewer(words)}")
     content = page(f"{board['title']} · {words['results']}", body, 0, board["lang"]).replace("</style>", RESULT_STYLE + "</style>", 1)
+    content = content.replace("</body>", f"<script>{RESULT_SCRIPT}</script></body>", 1)
     content.encode("utf-8")
     return content, shown
 

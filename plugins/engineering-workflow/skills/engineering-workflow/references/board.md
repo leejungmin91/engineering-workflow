@@ -75,7 +75,7 @@ How long a task has been `doing` is kept in `<project>-<hash>.since` beside the 
 
 ## Result pictures
 
-A project page has tabs: the board, a results page, and the drafts page (each only when it has something). The results page shows what finished work looks like, newest day first, one card per task with up to four pictures and the task's title from the board. It gathers two things: pictures in `.harness/shots/<task id>/`, and pictures inside the project that a work record names. The overview card links to it with the number of cards.
+A project page has tabs: the board, a results page, and the drafts page (each only when it has something). The results page shows what finished work looks like, newest first, in two columns (one on a phone): one card per task with its id, the number of pictures, up to four pictures in a strip that keeps each picture's shape, the task's title from the board, and the day. Above the cards are the task and picture totals, a month filter, and a search over task ids and titles; cards show 20 at a time with a "More" button. A picture opens in the same viewer as decision pictures, with previous and next (buttons, arrow keys, or a swipe) through the task's pictures. The layout is the Codex draft the user chose on 2026-12-17 from two independent drafts. It gathers two things: pictures in `.harness/shots/<task id>/`, and pictures inside the project that a work record names. The overview card links to it with the number of cards.
 
 When a finished task changed a screen of an app (Flutter, native, or web), keep one capture of the result:
 
