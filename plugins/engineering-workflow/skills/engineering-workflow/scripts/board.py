@@ -241,8 +241,9 @@ if (viewer) {
   viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
   viewer.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') show(at - 1); if (e.key === 'ArrowRight') show(at + 1); });
   let from = null;
-  viewer.addEventListener('touchstart', (e) => { from = e.touches[0].clientX; }, { passive: true });
-  viewer.addEventListener('touchend', (e) => { if (from === null) return; const moved = e.changedTouches[0].clientX - from; from = null;
+  viewer.addEventListener('touchstart', (e) => { from = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  viewer.addEventListener('touchcancel', () => { from = null; });
+  viewer.addEventListener('touchend', (e) => { if (from === null || e.touches.length) { from = null; return; } const moved = e.changedTouches[0].clientX - from; from = null;
     if (Math.abs(moved) > 40 && group.length > 1) show(at + (moved < 0 ? 1 : -1)); });
 }
 const refresh = Number(document.body.dataset.refresh);
@@ -1444,7 +1445,7 @@ def results_page(root, folder, board, name, drafts):
                    f"<div class=\"thumbs\">{pics}</div></div><div class=\"t\"><b>{esc(card['title'])}</b>"
                    f"<div class=\"meta\"><span>{esc(card['day'])}</span>{latest}</div></div></article>")
         shown += 1
-        total += count
+        total += max(card['count'], count)
     if not shown:
         return None, 0
     options = "".join(f"<option value=\"{esc(month)}\">{esc(month.replace('-', '.'))}</option>" for month in sorted(months, reverse=True))

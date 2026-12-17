@@ -979,6 +979,20 @@ class BoardTests(Case):
             self.page()
             self.assertNotIn("Foreign", (self.home / "index.html").read_text(encoding="utf-8"))
 
+    def test_the_results_total_counts_every_picture_of_a_task(self):
+        self.save([task("a", "done", title="Five screens")])
+        shots = self.root / ".harness" / "shots" / "a"
+        shots.mkdir(parents=True)
+        for number in range(5):
+            (shots / f"{number}.png").write_bytes(b"picture-%d" % number)
+        self.page()
+        results = next(self.home.glob("*-results.html")).read_text(encoding="utf-8")
+        self.assertEqual(results.count('<button class="thumb"'), 4)
+        self.assertRegex(results, r'<span class="id">a</span><span class="n"><svg[^>]*>.*?</svg>5</span>')
+        self.assertRegex(results, r'aria-label="tasks done">.*?</svg>1</span><span><svg[^>]*aria-label="Picture">.*?</svg>5</span>')
+        self.assertIn("e.touches.length === 1 ? e.touches[0].clientX : null", results)
+        self.assertIn("viewer.addEventListener('touchcancel'", results)
+
     def test_the_shot_command_keeps_pictures_out_of_git_and_redraws(self):
         if not shutil.which("git"):
             self.skipTest("git is not installed")
