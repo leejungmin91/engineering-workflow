@@ -79,6 +79,8 @@ STALE_DAYS = 3
 DAY_MS = 86400000
 STAGES = ("active", "released", "hold")
 RELEASE_PLACES = 6
+RELEASE_URL = re.compile(r"https?://[A-Za-z0-9.-]+(?::\d+)?(?:[/?#][!#-&(-;=?-\[\]_a-z~]*)?")
+RELEASE_URL_LENGTH = 200
 SINCE_SECONDS = 3.0
 SINCE_COMMITS = 300
 HISTORY_SECONDS = 6.0
@@ -86,7 +88,7 @@ _history = []
 NOW_ROWS = 3
 SINCE_KEPT = 1000
 PRUNE_HOURS = 24
-OVERVIEW_FORMAT = 3
+OVERVIEW_FORMAT = 4
 FORMAT_MARK = re.compile(r'<meta name="harness-overview" content="(\d{1,6})">')
 PRUNED = ".pruned"
 ASSET_REF = re.compile(r"(?:drafts-assets|assets)/([0-9a-f]{16}\.[A-Za-z0-9]{1,5})")
@@ -191,7 +193,7 @@ h2.stage{font-size:15px;color:var(--ink);font-weight:650}h2.stage .count{color:v
 .pnow li{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}.pnow li>.ic{color:var(--doing)}
 .pnow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pnow li.old .t,.pnow li.old>.ic{color:var(--muted)}
 .rel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--good-ink)}.rel b{font-variant-numeric:tabular-nums}
-.store{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--good-bg);color:var(--good-ink)}
+.store{font-size:12px;padding:1px 8px;border-radius:6px;background:var(--good-bg);color:var(--good-ink)}a.store.live{text-decoration:underline;text-underline-offset:2px}a.store.live:hover{filter:brightness(.95)}
 .holds{opacity:.85}.holds td{vertical-align:middle}.holds td:first-child a{text-decoration:none}.holds td:first-child .ic{margin-right:8px;color:var(--muted)}
 @media (max-width:760px){.tiles{grid-template-columns:repeat(2,1fr)}.pgrid{grid-template-columns:1fr}.top{grid-template-columns:1fr}.row{grid-template-columns:22px 1fr}.row .id,.row .owner{display:none}
 .row details{grid-column:2}.opt{display:none}}
@@ -330,8 +332,11 @@ def load(path):
     where = given.get("where", [])
     if not isinstance(where, list) or len(where) > RELEASE_PLACES or not all(isinstance(place, str) for place in where):
         raise ValueError(f"release where must be a list of at most {RELEASE_PLACES} names")
+    url = text(given.get("url"), "release url", False)
+    if url and not (len(url) <= RELEASE_URL_LENGTH and RELEASE_URL.fullmatch(url)):
+        raise ValueError("release url must be an http or https address")
     release = {"version": text(given.get("version"), "release version", False),
-               "date": text(given.get("date"), "release date", False),
+               "date": text(given.get("date"), "release date", False), "url": url,
                "where": [place.strip() for place in where if place.strip()]}
     return {"title": text(raw.get("title", "Work board"), "title"),
             "lang": lang if isinstance(lang, str) and lang in LABELS else "en",
@@ -911,13 +916,17 @@ def age_mark(since, words, now=None):
 
 
 def release_line(release, words):
-    if not (release.get("version") or release.get("where") or release.get("date")):
+    if not (release.get("version") or release.get("where") or release.get("date") or release.get("url")):
         return ""
     esc = html.escape
+    url = release.get("url", "")
+    shown = url.split("://", 1)[-1].rstrip("/")
     return (f"<div class=\"rel\">{icon('ship', words['released'])}"
             + (f"<b>{esc(release['version'])}</b>" if release.get("version") else "")
             + "".join(f"<span class=\"store\">{esc(place)}</span>" for place in release.get("where", []))
-            + (f"<span class=\"meta\">{esc(release['date'])}</span>" if release.get("date") else "") + "</div>")
+            + (f"<span class=\"meta\">{esc(release['date'])}</span>" if release.get("date") else "")
+            + (f"<a class=\"store live\" href=\"{esc(url)}\" target=\"_blank\" rel=\"noopener\">{esc(shown)}</a>" if url else "")
+            + "</div>")
 
 
 def stale_tasks(board, now=None):
@@ -1761,6 +1770,9 @@ def extras(entry):
             and isinstance(since, list) and len(since) <= SINCE_KEPT and all(type(value) is int and value >= 0 for value in since)):
         return False
     where = release.get("where", [])
+    url = release.get("url", "")
+    if not (isinstance(url, str) and (not url or (len(url) <= RELEASE_URL_LENGTH and RELEASE_URL.fullmatch(url)))):
+        return False
     if not (isinstance(release.get("version", ""), str) and isinstance(release.get("date", ""), str)
             and isinstance(where, list) and len(where) <= RELEASE_PLACES and all(isinstance(place, str) for place in where)):
         return False

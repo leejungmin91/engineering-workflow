@@ -773,7 +773,8 @@ class BoardTests(Case):
         board.publish(self.path)
         made = {}
         for name, extra in (("shipped", {"stage": "released", "release": {"version": "1.0.2", "where": ["App Store", "Play"],
-                                                                         "date": "2026-12-07"}}),
+                                                                         "date": "2026-12-07",
+                                                                         "url": "https://example.com/app/"}}),
                             ("paused", {"later": True}), ("back", {"later": True, "stage": "active"})):
             folder = self.root.parent / name
             (folder / ".harness").mkdir(parents=True)
@@ -792,11 +793,21 @@ class BoardTests(Case):
         self.assertIn("<b>1.0.2</b>", shipped)
         self.assertIn('<span class="store">App Store</span><span class="store">Play</span>', shipped)
         self.assertIn("2026-12-07", shipped)
+        link = '<a class="store live" href="https://example.com/app/" target="_blank" rel="noopener">example.com/app</a>'
+        self.assertIn(link, shipped)
+        self.assertIn(link, next(self.home.glob("shipped-*.html")).read_text(encoding="utf-8"))
         tiles = listing[listing.index('<div class="tiles">'):active]
         self.assertEqual([part.split("<")[0] for part in tiles.split('<div class="n"')[1:]],
                          [">2", ">2", ">1", ">1", " data-stale-total>0"])
         self.assertIn("<b>1.0.2</b>", next(self.home.glob("shipped-*.html")).read_text(encoding="utf-8"))
-        for bad in ({"stage": "shipped"}, {"release": "1.0"}, {"release": {"where": "Play"}}, {"release": {"version": 2}}):
+        for fine in ("https://example.com?release=1", "https://example.com#download", "http://localhost:8791/a_b-c.html?x=1&y=%20"):
+            self.save([task("a")], release={"url": fine})
+            self.assertEqual(board.load(self.path)["release"]["url"], fine)
+        for bad in ({"stage": "shipped"}, {"release": "1.0"}, {"release": {"where": "Play"}}, {"release": {"version": 2}},
+                    {"release": {"url": "javascript:alert(1)"}}, {"release": {"url": "https://a.example/\"onclick=x"}},
+                    {"release": {"url": "https://a.example/ b"}}, {"release": {"url": "https://a.example/" + "a" * 200}},
+                    {"release": {"url": 3}}, {"release": {"url": "https://a.example/\ud800"}},
+                    {"release": {"url": "https://a.example/<b>"}}, {"release": {"url": "https://a.example/`x`"}}):
             self.save([task("a")], **bad)
             with self.assertRaises(ValueError):
                 board.load(self.path)
