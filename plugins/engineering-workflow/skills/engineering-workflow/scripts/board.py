@@ -34,7 +34,7 @@ LABELS = {
         "blocked": "Blocked", "parked": "Parked", "done": "Done", "decisions": "Needs your decision",
         "none": "Nothing is waiting for you.", "look": "Look at", "default": "If you don't answer", "detail": "Details", "updated": "Updated",
         "all": "All boards", "drafts": "Drafts", "chosen": "Chosen draft", "archived": "Archived drafts", "nochosen": "No draft is chosen yet. Add its folder to \"chosen\" in .harness/drafts.json.", "project": "Project", "waiting": "Decisions", "empty": "No boards yet.",
-        "list": "Tasks", "now": "Now", "next": "Next", "idle": "Nothing is in progress.", "stalled": "Looks stalled", "waited": "Waiting for your answer",
+        "list": "Tasks", "now": "Now", "next": "Next", "idle": "Nothing is in progress.", "optional": "Going ahead on the default · tell me only to change it", "stalled": "Looks stalled", "waited": "Waiting for your answer",
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
@@ -47,7 +47,7 @@ LABELS = {
         "blocked": "막힘", "parked": "보류", "done": "끝남", "decisions": "정해 주셔야 할 것",
         "none": "지금은 정해 주실 것이 없어요.", "look": "확인할 자료", "default": "답이 없으면", "detail": "자세히", "updated": "갱신",
         "all": "전체 보드", "drafts": "시안", "chosen": "선택된 시안", "archived": "보관된 시안", "nochosen": "아직 고른 시안이 없어요. .harness/drafts.json의 \"chosen\"에 폴더를 넣으면 여기에 보여요.", "project": "프로젝트", "waiting": "결정 대기", "empty": "아직 보드가 없어요.",
-        "list": "작업", "now": "지금 하는 일", "next": "다음 차례", "idle": "진행 중인 작업이 없어요.", "stalled": "멈춘 것 같음", "waited": "답을 기다리는 중",
+        "list": "작업", "now": "지금 하는 일", "next": "다음 차례", "idle": "진행 중인 작업이 없어요.", "optional": "기본값으로 진행 중 · 바꾸고 싶을 때만 말씀해 주세요", "stalled": "멈춘 것 같음", "waited": "답을 기다리는 중",
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
@@ -141,7 +141,7 @@ color:var(--ink2);box-shadow:inset 0 0 0 1px var(--ring);cursor:pointer}
 .row .after{font-size:12px;color:var(--muted)}.row details{grid-column:3/5;font-size:12px;color:var(--ink2)}
 .row summary{cursor:pointer;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;list-style:none}
 .row summary::-webkit-details-marker{display:none}.row details[open] summary{white-space:normal}
-details.fold>summary{cursor:pointer;color:var(--ink2);font-weight:600;font-size:13px;margin-bottom:8px}
+details.aside{margin-top:14px}details.fold>summary{cursor:pointer;color:var(--ink2);font-weight:600;font-size:13px;margin-bottom:8px}
 .mark{color:var(--muted)}.mark.doing{color:var(--doing)}.mark.done{color:var(--done)}
 .mark.blocked{color:var(--blocked)}.mark.parked{color:var(--warn-ink)}
 .spin{display:inline-block;width:10px;height:10px;margin-right:8px;border:2px solid var(--doing);border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:spin .9s linear infinite}
@@ -308,7 +308,10 @@ def load(path):
         if item.get("resolved") is True or any(
                 RESOLVED.search(str(item.get(field) or "").strip()) for field in ("ask", "title")):
             continue
+        if not isinstance(item.get("optional", False), bool):
+            raise ValueError("decision optional must be true or false")
         decisions.append({"ask": text(item.get("ask"), "decision ask"), "since": asked(item.get("asked")),
+                          "optional": item.get("optional", False),
                           "title": text(item.get("title"), "decision title", False),
                           "detail": text(item.get("detail"), "decision detail", False),
                           "look": text(item.get("look"), "decision look", False),
@@ -947,11 +950,18 @@ def release_line(release, words):
             + "</div>")
 
 
+def asking(board):
+    return [item for item in board["decisions"] if not item.get("optional")]
+
+
 def decisions_note(board, working=(), now=None):
-    own = board["decisions"]
+    own = asking(board)
     found = own + list(working)
+    optional = len(board["decisions"]) - len(own)
+    aside = (f" {optional} more are optional (their default is in use)." if optional else "")
     if not found:
-        return ""
+        return (f" Open decisions on the board: 0.{aside} When the user answers one, set \"resolved\": true on it."
+                if optional else "")
     old = [item for item in own if item.get("since") and days_since(item["since"], now) >= DECISION_DAYS]
     undated = [item for item in own if not item.get("since")]
     names = "; ".join((item.get("title") or item["ask"])[:60] for item in found[:DECISIONS_NAMED])
@@ -959,7 +969,8 @@ def decisions_note(board, working=(), now=None):
     note = (f" Open decisions on the board: {len(found)} ({names}{more}). When the user answers one, in chat too, "
             "set \"resolved\": true on it and keep their words in its default or history. "
             "A report that asks nothing is not a decision: put it in a task note. "
-            "Give a new decision \"asked\": \"YYYY-MM-DD\".")
+            "Give a new decision \"asked\": \"YYYY-MM-DD\", and \"optional\": true when its default is already in use "
+            "and no work waits for the answer; only the others are counted as waiting." + aside)
     if working:
         note += (f" {len(working)} of them are lines under \"Waiting for the user\" in WORKING.md: "
                  "start a settled line with \"Decided\".")
@@ -1105,7 +1116,7 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
         return line(task, age_mark(task.get("since", 0), words),
                     spin="" if old else "<span class=\"spin\" aria-hidden=\"true\"></span>")
 
-    marks = signals(len(board["decisions"]), tally["blocked"], words) or [
+    marks = signals(len(asking(board)), tally["blocked"], words) or [
         f"<span class=\"chip good\">{MARKS['done']} {esc(words['ok'])}</span>"]
     if board.get("stage") == "hold":
         marks = [f"<span class=\"chip\">{icon('pause')} {esc(words['hold'])}</span>"] + marks
@@ -1129,7 +1140,8 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
     body = head + f"<div class=\"top\">{now}{nxt}{progress}</div>"
 
     asks = []
-    for number, item in enumerate(board["decisions"], 1):
+    aside = []
+    for number, item in enumerate(sorted(board["decisions"], key=lambda item: bool(item.get("optional"))), 1):
         extra = (f"<p class=\"fallback\"><b>{esc(words['default'])}</b> {esc(item['default'])}</p>" if item["default"] else "")
         fine = " · ".join(esc(part) for part in (item.get("detail"), item["look"]) if part)
         fine = f"<p class=\"detail\">{esc(words['detail'])}: {fine}</p>" if fine else ""
@@ -1173,13 +1185,16 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
         waited = age_mark(item.get("since", 0), words, limit=DECISION_DAYS, label="waited")
         head = (f"<b>{esc(item['title'])}{waited}</b><p class=\"plain\">{esc(item['ask'])}</p>" if item.get("title")
                 else f"<b>{esc(item['ask'])}{waited}</b>")
-        asks.append(f"<div class=\"decision\"><span class=\"n\">{number}</span>{head}"
-                    f"<div class=\"more\">{extra}</div>{thumbs}{fine}</div>")
+        (aside if item.get("optional") else asks).append(
+            f"<div class=\"decision\"><span class=\"n\">{number}</span>{head}"
+            f"<div class=\"more\">{extra}</div>{thumbs}{fine}</div>")
     count = f"<span class=\"chip warn\">{len(asks)}</span>" if asks else ""
     if any(item.get("pictures") for item in board["decisions"]):
         body += viewer(words)
     body += (f"<section id=\"decisions\"><h2>{esc(words['decisions'])} {count}</h2>"
              + (f"<div class=\"decisions\">{''.join(asks)}</div>" if asks else f"<p class=\"quiet\">{esc(words['none'])}</p>")
+             + (f"<details class=\"fold aside\" id=\"optional\"><summary>{esc(words['optional'])} {len(aside)}</summary>"
+                f"<div class=\"decisions\">{''.join(aside)}</div></details>" if aside else "")
              + "</section>")
 
     owners = sorted({task["owner"] for task in board["tasks"] if task["owner"] and task["status"] != "done"})
@@ -1871,7 +1886,7 @@ def summary(board, root, board_path, name, stamp, at):
            f"{LABELS[board['lang']]['next']}: {upcoming[0]['title']}" if upcoming else "")
     return {"title": board["title"], "root": str(root), "board": str(board_path), "page": f"{name}.html",
             "percent": percent, "done": tally["done"], "total": total, "doing": tally["doing"],
-            "decisions": len(board["decisions"]), "blocked": tally["blocked"], "tally": tally, "focus": now,
+            "decisions": len(asking(board)), "optional": len(board["decisions"]) - len(asking(board)), "blocked": tally["blocked"], "tally": tally, "focus": now,
             "stamp": stamp, "at": at, "lang": board["lang"], "later": board.get("later", False),
             "stage": board.get("stage", "active"), "release": board.get("release", {}),
             "now": [{"title": task["title"], "since": int(task.get("since", 0))} for task in doing[:NOW_ROWS]],
@@ -1934,7 +1949,7 @@ def publish(board_path, root=None, out=None):
             other = Path(entry["board"])
             config = Path(entry["root"]) / DRAFTS
             newest = max([other.stat().st_mtime] + ([config.stat().st_mtime] if config.is_file() else []))
-            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry or "since" not in entry or "shots" not in entry
+            stale = (newest > listed.stat().st_mtime or "tally" not in entry or "at" not in entry or "later" not in entry or "stage" not in entry or "since" not in entry or "shots" not in entry or "optional" not in entry
                      or "error" in entry or ("drafts" in entry) != config.is_file())
             if listed.stem != name and stale and slug(entry["root"]) == listed.stem:
                 try:

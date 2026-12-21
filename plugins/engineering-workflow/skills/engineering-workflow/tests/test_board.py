@@ -1288,6 +1288,37 @@ class HookTests(Case):
         said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
         self.assertNotIn("Open decisions", said)
 
+    def test_optional_decisions_are_folded_and_not_counted(self):
+        self.save([task("a")], decisions=[{"ask": "Going ahead with B", "optional": True},
+                                          {"ask": "Submit to the store?"}])
+        content = self.page()
+        must, folded = content.split("<details class=\"fold aside\" id=\"optional\">", 1)
+        self.assertIn("Submit to the store?", must)
+        self.assertNotIn("Going ahead with B", must)
+        self.assertIn("Going ahead with B", folded)
+        self.assertIn("tell me only to change it 1</summary>", folded)
+        self.assertIn("<span class=\"chip warn\">1</span>", must)
+        entry = json.loads(next(self.home.glob("app-*.json")).read_text(encoding="utf-8"))
+        self.assertEqual((entry["decisions"], entry["optional"]), (1, 1))
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Open decisions on the board: 1 (Submit to the store?)", said)
+        self.assertIn("1 more are optional", said)
+
+    def test_only_optional_decisions_leave_nothing_waiting(self):
+        self.save([task("a")], decisions=[{"ask": "Going ahead with B", "optional": True}])
+        content = self.page()
+        self.assertIn(board.LABELS["en"]["none"], content)
+        self.assertIn("Going ahead with B", content)
+        self.assertNotIn("href=\"#decisions\"", content)
+        self.assertNotIn("class=\"chip warn\"", content.split("id=\"decisions\"", 1)[1].split("<details", 1)[0])
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Open decisions on the board: 0. 1 more are optional", said)
+
+    def test_optional_must_be_true_or_false(self):
+        self.save([task("a")], decisions=[{"ask": "B?", "optional": "yes"}])
+        with self.assertRaises(ValueError):
+            board.load(self.root / board.BOARD)
+
     def test_session_start_says_nothing_about_decisions_when_none_is_open(self):
         self.save([task("a")], decisions=[{"ask": "Gone", "resolved": True}])
         said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
