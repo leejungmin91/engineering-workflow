@@ -19,7 +19,11 @@ PROPERTY_LINE = re.compile(r"^\s*([^=:\s]+)\s*[=:]\s*(.*?)\s*$")
 ESCAPE = re.compile(r"\\(u[0-9A-Fa-f]{4}|.)")
 LOG_LINE = re.compile(r"^\s*[-*]\s*(.+?)\s*=>\s*(.+?)\s*(?:\|.*)?$")
 LEVELS = ("hapsyo", "haeyo", "plain")
-LEVEL_NAMES = {"hapsyo": "합니다", "haeyo": "해요", "plain": "한다"}
+SHEET_LEVELS = LEVELS + ("formal",)
+LEVEL_NAMES = {"hapsyo": "합니다", "haeyo": "해요", "plain": "한다", "formal": "합니다 with ~하세요 requests"}
+REQUEST = re.compile(r"([가-힣]*)세요[\s\"'”’)」』]*[.!…]*[\s\"'”’)」』]*$")
+STEMS_IN_I = ("붙이", "줄이", "높이", "먹이", "기울이", "들이", "보이", "끓이", "녹이", "숙이", "늘이", "덮이", "쌓이",
+              "움직이", "속이", "죽이", "놓이", "눕히")
 NOUNS = {"필요", "중요", "수요", "개요", "주요", "소요", "동요", "민요", "강요", "판다", "사이다", "다", "요"}
 VERB_FINALS = {4, 6, 18, 20, 25, 26, 27}
 PLAIN_ENDINGS = ("이다", "하다", "르다", "쁘다", "프다", "니다", "리다", "지다", "보다", "주다", "되다", "크다")
@@ -137,6 +141,14 @@ def guess_level(sentence):
     return None
 
 
+def request(sentence):
+    match = REQUEST.search(sentence)
+    if not match:
+        return False
+    stem = match.group(1)
+    return not (stem.endswith(("이", "아니")) and not stem.endswith(STEMS_IN_I))
+
+
 def sentences(text):
     return [part.strip() for part in SPLIT.split(text) if part.strip()]
 
@@ -233,8 +245,8 @@ def read_sheet(path):
     unknown = sorted(set(sheet) - SHEET_KEYS)
     if unknown:
         raise Problem(f"style sheet {path} has unknown keys: {', '.join(unknown)}")
-    if sheet.get("level") not in (None,) + LEVELS:
-        raise Problem(f"level must be one of {', '.join(LEVELS)}")
+    if sheet.get("level") not in (None,) + SHEET_LEVELS:
+        raise Problem(f"level must be one of {', '.join(SHEET_LEVELS)}")
     if sheet.get("period") not in (None, "never", "always"):
         raise Problem("period must be never or always")
     if sheet.get("paired_particles", "warn") not in ("allow", "warn", "error"):
@@ -333,6 +345,8 @@ def check_text(key, text, sheet, corrections):
     only_kiwi = " (read by Kiwi only; check it)"
     if wanted:
         for part, item, sure in levels:
+            if wanted == "formal" and (item == "hapsyo" or (item == "haeyo" and request(part))):
+                continue
             if item and item != wanted:
                 add("speech-level", f"'{part}' ends in {LEVEL_NAMES[item]} style, the sheet says {LEVEL_NAMES[wanted]}"
                     + ("" if sure else only_kiwi), "error" if sure else "warning")

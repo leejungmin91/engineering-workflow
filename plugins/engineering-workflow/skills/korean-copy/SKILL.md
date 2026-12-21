@@ -1,6 +1,6 @@
 ---
 name: korean-copy
-description: "Use when writing, translating, or reviewing Korean text that users will read: app screens, buttons, errors, notifications, store listings, release notes. Keeps one speech level, the app's own terms, and earlier corrections, with a script that fails on mixed speech levels, avoided words, common misspellings, and broken placeholders and warns on common AI tells; then compares the copy with how well-known apps word the same moment. 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 해요체, 합니다체, 어색한 문구, AI 같은 문구, AI 티, 다른 앱 문구."
+description: "Use when writing, translating, or reviewing Korean text that users will read: app screens, buttons, errors, notifications, store listings, release notes. Gives each kind of text its own form (noun-phrase headings, 합니다 statements, ~하세요 requests, noun-form buttons) and does not make every string a 해요 sentence; keeps the app's speech level, terms, and earlier corrections, with a script that fails on a speech level the sheet does not allow, avoided words, common misspellings, and broken placeholders and warns on common AI tells; then compares the copy with how well-known apps word the same moment. 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 해요체, 합니다체, 어색한 문구, AI 같은 문구, AI 티, 다른 앱 문구."
 metadata:
   keywords: 한국어 문구, 말투, 맞춤법, 번역투, 존댓말, 현지화, AI 티, 어색함, UX 라이팅, Korean copy, localization, speech level, style sheet, AI tells
 ---
@@ -21,6 +21,24 @@ read, and the list below says what to look for.
    in equal use.
 3. Write Korean directly from what the screen has to say. Do not write English first and translate it.
 
+## Form by role
+
+Do not write every string as a full 해요 sentence (user, 2026-12-21: "무조건적인 해요체는 너무 ai스럽잖아"). What reads
+as machine-made is one ending on headings, buttons, labels, and body alike. Give each kind of text its own form:
+
+| Text | Form | Example |
+| --- | --- | --- |
+| Heading, hero line | Noun phrase or fragment, no verb ending | `첫 배포, 그다음 성장까지.` |
+| Asking the reader to act | `~하세요` | `변경을 미리보기에서 확인하고 배포하세요.` |
+| Saying what the product does or what is true | `합니다` | `요청 로그를 보며 다음 개선을 이어갑니다.`, `제품 예시입니다.` |
+| Button, link | `~하기` or a noun | `프로젝트 시작하기` |
+| Tab, chip, label, state | Noun | `만들기`, `연결하기`, `제품 예시` |
+
+This is the sheet level `formal`, and it is the default for an app, site, or tool that has no style sheet. An app
+whose sheet already says `haeyo`, `hapsyo`, or `plain` keeps it for its sentences, and still takes the heading,
+button, and label rows above. Games stay `hapsyo` with noun-form system messages. Move an existing app to `formal`
+only when the user asks for that app.
+
 ## Check
 
 ```bash
@@ -40,7 +58,7 @@ not run.
 
 | Rule | Fails when |
 | --- | --- |
-| `speech-level` | A sentence ends in a different style than the sheet's `level`. Without a sheet level, the minority style fails, and so does one text that mixes two |
+| `speech-level` | A sentence ends in a different style than the sheet's `level`. With `formal`, 합니다 sentences and `~하세요` requests pass, and 해요 statements, `~세요?` questions, and 한다 fail. Without a sheet level, the minority style fails, and so does one text that mixes two |
 | `term` | A word the sheet lists under a preferred term appears |
 | `corrected` | A wording from the left side of the correction log appears |
 | `banned` | A phrase from the sheet's `banned` list appears |
@@ -93,6 +111,9 @@ words for one thing, add it to `terms` in the style sheet as well.
 
 - Speech level is read from the last word of each sentence. Unusual endings and quoted speech can be missed or
   misread. `allow` covers the second case.
+- Under `formal`, a `~세요` ending counts as a request. A statement about the reader that ends the same way
+  (`매일 운동하세요` said of someone) passes, and only `~이세요` and `~아니세요` after a noun are caught. A quoted
+  question before the last sentence of one text is not seen.
 - The misspelling list holds only forms that are wrong in every context. It is not a spell checker.
 - The script does not judge tone, clarity, or whether the text fits its space on screen.
 - `ai-tell` patterns are a short list for app copy. They flag phrases, not meaning, and a hit can be right for the

@@ -160,6 +160,31 @@ class CheckTest(Case):
         self.assertEqual(code, 1)
         self.assertEqual(found, [("b", "speech-level", "error")])
 
+    def test_formal_takes_statements_in_hapsyo_and_requests_in_seyo(self):
+        self.sheet(level="formal")
+        name = self.copy({
+            "hero.title": "첫 배포, 그다음 성장까지.",
+            "hero.body": "변경을 미리보기에서 확인하고 배포하세요. 요청 로그를 보며 다음 개선을 이어갑니다.",
+            "cta": "프로젝트 시작하기",
+            "note": "화면과 데이터는 이해를 돕기 위한 제품 예시입니다.",
+            "bad.statement": "요청 로그를 볼 수 있어요.",
+            "quoted": "「확인하세요.」",
+            "stem": "설명을 덧붙이세요.",
+            "bad.copula": "고객님은 이미 회원이세요.",
+            "bad.not": "오류가 아니세요.",
+            "bad.question": "지금 배포하세요?",
+            "bad.plain": "로그를 저장했다."})
+        code, found = self.rules(name)
+        self.assertEqual(code, 1)
+        self.assertEqual(found, [("bad.statement", "speech-level", "error"), ("bad.copula", "speech-level", "error"),
+                                 ("bad.not", "speech-level", "error"), ("bad.question", "speech-level", "error"),
+                                 ("bad.plain", "speech-level", "error")])
+
+    def test_an_unknown_level_stops_the_check(self):
+        self.sheet(level="mixed")
+        name = self.copy({"a": "저장했습니다."})
+        self.assertEqual(self.run_check(name)[0], 2)
+
     def test_clean_copy_passes(self):
         self.sheet(level="haeyo")
         code, out, _ = self.run_check(self.copy({"a": "저장했어요.", "b": "다시 시도해 주세요.", "c": "설정"}))

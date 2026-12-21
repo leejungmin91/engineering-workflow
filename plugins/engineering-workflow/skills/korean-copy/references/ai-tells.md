@@ -29,6 +29,7 @@ A hit that is right for the app goes into the style sheet's `allow` list with th
 - A sentence that carries no information: "더 나은 경험을 위해 노력하고 있어요."
 - An error that says what failed but not what to do next.
 - Three items listed for rhythm, where the third adds nothing.
+- Every string a full 해요 sentence, headings, buttons, and labels included. See "Form by role" in the skill.
 - One thing called by several names on one screen; use the first name everywhere.
 - A thing doing what a person does: "데이터가 말해줘요".
 - Several short punchy sentences in a row, written for drama.
@@ -38,6 +39,7 @@ A hit that is right for the app goes into the style sheet's `allow` list with th
 ## Not tells
 
 - One consistent formal style (합니다체) in a game or a legal notice.
+- 해요 sentences in the body of an app whose sheet says `haeyo`, when headings and buttons keep their own forms.
 - Passive verbs where nobody acts: 저장되었습니다, 연결이 끊겼어요.
 - Hedging that carries real uncertainty in medical, legal, or money notices.
 - Noun-form labels (`켬`, `받음`, `3개 획득`) on buttons, chips, and game logs.

@@ -25,7 +25,7 @@ Every key is optional. An unknown key stops the check, so a typo in a key name i
 
 | Key | Meaning |
 | --- | --- |
-| `level` | `haeyo` (해요), `hapsyo` (합니다), or `plain` (한다). Sentences in another style fail |
+| `level` | `formal` (합니다 statements with `~하세요` requests; the default for a new sheet), `haeyo` (해요), `hapsyo` (합니다), or `plain` (한다). Sentences in another style fail |
 | `period` | `never`: no text ends with a single period. `always`: every text that ends in a sentence has closing punctuation |
 | `terms` | The word to use, and the words to avoid in its favor. A word to avoid is not reported inside the preferred word |
 | `banned` | Phrases that must not appear |
