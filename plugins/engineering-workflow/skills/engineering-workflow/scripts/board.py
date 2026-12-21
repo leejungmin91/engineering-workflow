@@ -24,7 +24,7 @@ ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 STATUSES = ("doing", "todo", "blocked", "parked", "done")
 MARKS = {"done": "✓", "doing": "▶", "todo": "○", "blocked": "✕", "parked": "⏸"}
 BOARD = Path(".harness") / "board.json"
-RESOLVED = re.compile(r"^\W*decided\b|^~~|\[(?:done|resolved)\]", re.I)
+RESOLVED = re.compile(r"^\W*(?:decided\b|결정됨|결정 완료)|^~~|\[(?:done|resolved)\]", re.I)
 FENCE_OPEN = re.compile(r"^\s*(`{3,}[^`]*|~{3,}.*)$")
 FENCE_CLOSE = re.compile(r"^\s*(`{3,}|~{3,})\s*$")
 PAGE = re.compile(r"[A-Za-z0-9_.-]+\.html")
@@ -76,6 +76,8 @@ EVIDENCE_SECONDS = 4.0
 RECORDS = 5
 STALE_HOURS = 24
 STALE_DAYS = 3
+DECISION_DAYS = 7
+DECISIONS_NAMED = 5
 DAY_MS = 86400000
 STAGES = ("active", "released", "hold")
 RELEASE_PLACES = 6
@@ -212,8 +214,9 @@ const DAY = 86400000, limit = Number(document.body.dataset.stale) || 3;
 const age = () => { const now = Date.now();
   document.querySelectorAll('[data-since]').forEach((el) => { const d = Math.floor(Math.max(0, now - Number(el.dataset.since)) / DAY);
     const n = el.querySelector('.n'); if (n) n.textContent = d < 1 ? (ko ? '오늘' : 'today') : (ko ? d + '일째' : d + ' d');
-    el.classList.toggle('old', d >= limit); const li = el.closest('li'); if (li) { li.classList.toggle('old', d >= limit);
-      const spin = li.querySelector('.spin'); if (spin && d >= limit) spin.remove(); } });
+    const lim = Number(el.dataset.limit) || limit;
+    el.classList.toggle('old', d >= lim); const li = el.closest('li'); if (li) { li.classList.toggle('old', d >= lim);
+      const spin = li.querySelector('.spin'); if (spin && d >= lim) spin.remove(); } });
   let total = 0;
   document.querySelectorAll('[data-doing]').forEach((card) => {
     const n = card.dataset.doing.split(',').filter((s) => s && Number(s) > 0 && now - Number(s) >= limit * DAY).length;
@@ -302,9 +305,10 @@ def load(path):
     for item in listed:
         if not isinstance(item, dict):
             raise ValueError("decision must be an object")
-        if item.get("resolved") is True or RESOLVED.search(str(item.get("ask", "")).strip()):
+        if item.get("resolved") is True or any(
+                RESOLVED.search(str(item.get(field) or "").strip()) for field in ("ask", "title")):
             continue
-        decisions.append({"ask": text(item.get("ask"), "decision ask"),
+        decisions.append({"ask": text(item.get("ask"), "decision ask"), "since": asked(item.get("asked")),
                           "title": text(item.get("title"), "decision title", False),
                           "detail": text(item.get("detail"), "decision detail", False),
                           "look": text(item.get("look"), "decision look", False),
@@ -342,6 +346,15 @@ def load(path):
             "lang": lang if isinstance(lang, str) and lang in LABELS else "en",
             "tasks": tasks, "decisions": decisions, "working_decisions": merge, "later": stage == "hold",
             "stage": stage, "release": release}
+
+
+def asked(value):
+    if value is None:
+        return 0
+    try:
+        return int(datetime.strptime(value, "%Y-%m-%d").timestamp() * 1000)
+    except (TypeError, ValueError):
+        raise ValueError("decision asked must be a date like 2026-12-21") from None
 
 
 def sources(value):
@@ -906,12 +919,12 @@ def days_since(since, now=None):
     return max(0, now - since) // DAY_MS
 
 
-def age_mark(since, words, now=None):
+def age_mark(since, words, now=None, limit=STALE_DAYS):
     if not since:
         return ""
     days = days_since(since, now)
     shown = words["today"] if days < 1 else words["days"].format(n=days)
-    return (f"<span class=\"age{' old' if days >= STALE_DAYS else ''}\" data-since=\"{int(since)}\">"
+    return (f"<span class=\"age{' old' if days >= limit else ''}\" data-since=\"{int(since)}\" data-limit=\"{limit}\">"
             f"{icon('clock', words['stalled'])}<span class=\"n\">{html.escape(shown)}</span></span>")
 
 
@@ -927,6 +940,30 @@ def release_line(release, words):
             + (f"<span class=\"meta\">{esc(release['date'])}</span>" if release.get("date") else "")
             + (f"<a class=\"store live\" href=\"{esc(url)}\" target=\"_blank\" rel=\"noopener\">{esc(shown)}</a>" if url else "")
             + "</div>")
+
+
+def open_decisions(board, now=None):
+    found = board["decisions"]
+    old = [item for item in found if item.get("since") and days_since(item["since"], now) >= DECISION_DAYS]
+    undated = [item for item in found if not item.get("since")]
+    return found, old, undated
+
+
+def decisions_note(board, now=None):
+    found, old, undated = open_decisions(board, now)
+    if not found:
+        return ""
+    names = "; ".join((item.get("title") or item["ask"])[:60] for item in found[:DECISIONS_NAMED])
+    more = f"; +{len(found) - DECISIONS_NAMED}" if len(found) > DECISIONS_NAMED else ""
+    note = (f" Open decisions on the board: {len(found)} ({names}{more}). When the user answers one, in chat too, "
+            "set \"resolved\": true on it and keep their words in its default or history. "
+            "A report that asks nothing is not a decision: put it in a task note. "
+            "Give a new decision \"asked\": \"YYYY-MM-DD\".")
+    if old:
+        note += f" Waiting {DECISION_DAYS} days or more: {len(old)}; check each is still open."
+    if undated:
+        note += f" Without an asked date: {len(undated)}."
+    return note
 
 
 def stale_tasks(board, now=None):
@@ -1129,8 +1166,9 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
             thumbs += (f"<details class=\"history\" id=\"history-{number}\"><summary>{esc(words['history'])}</summary>"
                        f"<ol>{steps}</ol></details>")
         thumbs = reason + thumbs
-        head = (f"<b>{esc(item['title'])}</b><p class=\"plain\">{esc(item['ask'])}</p>" if item.get("title")
-                else f"<b>{esc(item['ask'])}</b>")
+        waited = age_mark(item.get("since", 0), words, limit=DECISION_DAYS)
+        head = (f"<b>{esc(item['title'])}{waited}</b><p class=\"plain\">{esc(item['ask'])}</p>" if item.get("title")
+                else f"<b>{esc(item['ask'])}{waited}</b>")
         asks.append(f"<div class=\"decision\"><span class=\"n\">{number}</span>{head}"
                     f"<div class=\"more\">{extra}</div>{thumbs}{fine}</div>")
     count = f"<span class=\"chip warn\">{len(asks)}</span>" if asks else ""
@@ -2029,6 +2067,10 @@ def hook(event):
             listed = ", ".join(f"{key} ({days} d)" for key, days in old[:5]) + (f", +{len(old) - 5}" if len(old) > 5 else "")
             note = (f" Marked doing for {STALE_DAYS} days or more: {listed}. Set each to done, parked, or blocked "
                     "if that is its real state, or keep it and say in its note what is still running.")
+        try:
+            note += decisions_note(load(board_path))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
             f"Progress board: {BOARD.as_posix()} renders to {output}. Edit the JSON when a task changes state "
             f"or a decision is parked or settled. Never edit the HTML.{note}{capture}")}}

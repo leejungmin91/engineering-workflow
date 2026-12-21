@@ -853,7 +853,7 @@ class BoardTests(Case):
         state.write_text(json.dumps(saved), encoding="utf-8")
         self.page()
         self.assertIn("data-stale-total>1<", (self.home / "index.html").read_text(encoding="utf-8"))
-        self.assertIn("if (spin && d >= limit) spin.remove();", self.page())
+        self.assertIn("if (spin && d >= lim) spin.remove();", self.page())
         summary = next(self.home.glob("app-*.json"))
         data = json.loads(summary.read_text(encoding="utf-8"))
         other = self.home / "foreign-00000000.json"
@@ -1226,8 +1226,54 @@ class HookTests(Case):
     def event(self, name, **extra):
         return {"hook_event_name": name, "cwd": str(self.root), "session_id": "s1", **extra}
 
+    def test_a_title_or_korean_word_that_says_decided_is_left_out(self):
+        self.save([task("a")], decisions=[
+            {"title": "Decided: the keeper is built", "ask": "Build the keeper?"},
+            {"title": "(결정됨: 두 모드) 같이 막기", "ask": "모드를 고를까요?"},
+            {"ask": "결정 완료. 추천안으로 갑니다"},
+            {"title": "결정할 것: 색", "ask": "Which colour stays open?"}])
+        content = self.page()
+        self.assertIn("Which colour stays open?", content)
+        self.assertNotIn("Build the keeper?", content)
+        self.assertNotIn("모드를 고를까요?", content)
+        self.assertNotIn("추천안으로", content)
+
+    def test_a_decision_shows_how_long_it_has_waited(self):
+        long_ago = time.strftime("%Y-%m-%d", time.localtime(time.time() - 9 * 86400))
+        today = time.strftime("%Y-%m-%d")
+        self.save([task("a")], decisions=[{"ask": "Old question", "asked": long_ago},
+                                          {"ask": "New question", "asked": today}, {"ask": "No date"}])
+        content = self.page()
+        old = content.split("Old question", 1)[1].split("</b>", 1)[0]
+        new = content.split("New question", 1)[1].split("</b>", 1)[0]
+        self.assertIn("class=\"age old\"", old)
+        self.assertIn(f"data-limit=\"{board.DECISION_DAYS}\"", old)
+        self.assertIn("class=\"age\"", new)
+        self.assertNotIn("data-since", content.split("No date", 1)[1].split("</b>", 1)[0])
+
+    def test_a_bad_asked_date_is_refused(self):
+        self.save([task("a")], decisions=[{"ask": "When?", "asked": "12/21"}])
+        with self.assertRaises(ValueError):
+            board.load(self.root / board.BOARD)
+
     def pages(self):
         return list(self.home.glob("app-*.html")) if self.home.exists() else []
+
+    def test_session_start_lists_the_open_decisions(self):
+        long_ago = time.strftime("%Y-%m-%d", time.localtime(time.time() - 9 * 86400))
+        self.save([task("a")], decisions=[{"title": "Roof colour", "ask": "Red or blue?", "asked": long_ago},
+                                          {"ask": "Ship behind a flag?"}, {"ask": "Gone", "resolved": True},
+                                          {"ask": "Asked today", "asked": time.strftime("%Y-%m-%d")}])
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Open decisions on the board: 3 (Roof colour; Ship behind a flag?; Asked today)", said)
+        self.assertIn("\"resolved\": true", said)
+        self.assertIn(f"Waiting {board.DECISION_DAYS} days or more: 1", said)
+        self.assertIn("Without an asked date: 1", said)
+
+    def test_session_start_says_nothing_about_decisions_when_none_is_open(self):
+        self.save([task("a")], decisions=[{"ask": "Gone", "resolved": True}])
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("Open decisions", said)
 
     def test_no_board_means_no_output_and_no_files(self):
         self.assertIsNone(board.hook(self.event("SessionStart")))

@@ -16,7 +16,7 @@ Keep `.harness/board.json` at the project root and commit it with the work. It i
     {"id": "T3", "title": "Release notes", "status": "todo", "after": ["T2"]}
   ],
   "decisions": [
-    {"title": "Ship to everyone, or behind a flag first?", "ask": "The refund fix is ready. A flag lets a few users try it before everyone gets it.",
+    {"title": "Ship to everyone, or behind a flag first?", "asked": "2026-12-21", "ask": "The refund fix is ready. A flag lets a few users try it before everyone gets it.",
      "default": "It stays behind the flag.", "look": "docs/release-plan.md", "detail": "T2, release-plan section 3"},
     {"ask": "Use ground sample 2: all, some, or none?", "default": "keep today's ground",
      "images": ["docs/review/31_ground_sample2_G2"],
@@ -34,6 +34,8 @@ Keep `.harness/board.json` at the project root and commit it with the work. It i
 - `status` is `todo`, `doing`, `done`, `blocked`, or `parked`. Progress is the share of tasks that are `done`, rounded down, so 100% means every task is done.
 - IDs follow the [completion record](harness-record.md) rules, and `after` lists prerequisite task IDs. Use the same IDs in both files.
 - `decisions` holds what only the user can decide: what is asked, the picture or file to look at, and the default in use meanwhile. Bullet lines under `## Waiting for the user` in `WORKING.md` are shown as well, wrapped lines included, so a multi-session project keeps one list there. Set `"working_decisions": false` in the board when the board's own `decisions` are the list and that section holds notes the page should not repeat.
+- A decision leaves the page when it has `"resolved": true`, or when its `ask` or `title` starts with "Decided", "결정됨" or "결정 완료", is struck through (`~~`), or carries `[done]` or `[resolved]`. Set `resolved` as soon as the user answers, in chat too, and keep their words in `default` or `history`. A report that asks nothing ("the two modes are in") is not a decision: put it in a task note.
+- `asked` is the day the question was put, as `YYYY-MM-DD`. The page shows how long it has waited and marks it after 7 days. At session start the hook names the open decisions, how many have waited 7 days or more, and how many have no date.
 - A decision that comes with pictures also says why the draft was made this way, in the user's language: `why` (one paragraph per line: the problem and the user's words, what was researched, what the draft changes and why this way, what was checked and what worries remain, the choices) and `history` (date and one line per step that led here). `sources` lists the documents behind it. These are written by the session that made the draft; nothing can generate them.
 - `lang` selects the page labels: `en` or `ko`. `owner` and `note` are optional.
 
