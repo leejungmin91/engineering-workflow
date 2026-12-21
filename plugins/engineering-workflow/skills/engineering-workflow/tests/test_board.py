@@ -1231,9 +1231,11 @@ class HookTests(Case):
             {"title": "Decided: the keeper is built", "ask": "Build the keeper?"},
             {"title": "(결정됨: 두 모드) 같이 막기", "ask": "모드를 고를까요?"},
             {"ask": "결정 완료. 추천안으로 갑니다"},
-            {"title": "결정할 것: 색", "ask": "Which colour stays open?"}])
+            {"title": "결정할 것: 색", "ask": "Which colour stays open?"},
+            {"ask": "결정됨으로 표시할 기준을 정할까요?"}])
         content = self.page()
         self.assertIn("Which colour stays open?", content)
+        self.assertIn("결정됨으로 표시할 기준", content)
         self.assertNotIn("Build the keeper?", content)
         self.assertNotIn("모드를 고를까요?", content)
         self.assertNotIn("추천안으로", content)
@@ -1249,12 +1251,16 @@ class HookTests(Case):
         self.assertIn("class=\"age old\"", old)
         self.assertIn(f"data-limit=\"{board.DECISION_DAYS}\"", old)
         self.assertIn("class=\"age\"", new)
+        self.assertIn("Waiting for your answer", old)
+        self.assertNotIn("Looks stalled", old)
         self.assertNotIn("data-since", content.split("No date", 1)[1].split("</b>", 1)[0])
 
     def test_a_bad_asked_date_is_refused(self):
-        self.save([task("a")], decisions=[{"ask": "When?", "asked": "12/21"}])
-        with self.assertRaises(ValueError):
-            board.load(self.root / board.BOARD)
+        later = time.strftime("%Y-%m-%d", time.localtime(time.time() + 3 * 86400))
+        for value in ("12/21", "2026-1-5", "２０２６-12-21", later, 20261221):
+            self.save([task("a")], decisions=[{"ask": "When?", "asked": value}])
+            with self.assertRaises(ValueError, msg=value):
+                board.load(self.root / board.BOARD)
 
     def pages(self):
         return list(self.home.glob("app-*.html")) if self.home.exists() else []
@@ -1269,6 +1275,18 @@ class HookTests(Case):
         self.assertIn("\"resolved\": true", said)
         self.assertIn(f"Waiting {board.DECISION_DAYS} days or more: 1", said)
         self.assertIn("Without an asked date: 1", said)
+
+    def test_session_start_counts_the_waiting_lines_of_the_working_file(self):
+        self.save([task("a")], decisions=[{"ask": "On the board"}])
+        (self.root / "WORKING.md").write_text(
+            "## Waiting for the user\n\n- From working one\n- Decided: gone\n- From working two\n", encoding="utf-8")
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("Open decisions on the board: 3 (On the board; From working one; From working two)", said)
+        self.assertIn("2 of them are lines under", said)
+        self.assertIn("Without an asked date: 1.", said)
+        self.save([task("a")], working_decisions=False)
+        said = board.hook(self.event("SessionStart"))["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn("Open decisions", said)
 
     def test_session_start_says_nothing_about_decisions_when_none_is_open(self):
         self.save([task("a")], decisions=[{"ask": "Gone", "resolved": True}])

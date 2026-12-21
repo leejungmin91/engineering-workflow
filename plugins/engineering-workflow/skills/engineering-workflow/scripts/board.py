@@ -24,7 +24,7 @@ ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 STATUSES = ("doing", "todo", "blocked", "parked", "done")
 MARKS = {"done": "✓", "doing": "▶", "todo": "○", "blocked": "✕", "parked": "⏸"}
 BOARD = Path(".harness") / "board.json"
-RESOLVED = re.compile(r"^\W*(?:decided\b|결정됨|결정 완료)|^~~|\[(?:done|resolved)\]", re.I)
+RESOLVED = re.compile(r"^\W*(?:decided\b|(?:결정됨|결정 완료)(?![가-힣]))|^~~|\[(?:done|resolved)\]", re.I)
 FENCE_OPEN = re.compile(r"^\s*(`{3,}[^`]*|~{3,}.*)$")
 FENCE_CLOSE = re.compile(r"^\s*(`{3,}|~{3,})\s*$")
 PAGE = re.compile(r"[A-Za-z0-9_.-]+\.html")
@@ -34,7 +34,7 @@ LABELS = {
         "blocked": "Blocked", "parked": "Parked", "done": "Done", "decisions": "Needs your decision",
         "none": "Nothing is waiting for you.", "look": "Look at", "default": "If you don't answer", "detail": "Details", "updated": "Updated",
         "all": "All boards", "drafts": "Drafts", "chosen": "Chosen draft", "archived": "Archived drafts", "nochosen": "No draft is chosen yet. Add its folder to \"chosen\" in .harness/drafts.json.", "project": "Project", "waiting": "Decisions", "empty": "No boards yet.",
-        "list": "Tasks", "now": "Now", "next": "Next", "idle": "Nothing is in progress.", "stalled": "Looks stalled",
+        "list": "Tasks", "now": "Now", "next": "Next", "idle": "Nothing is in progress.", "stalled": "Looks stalled", "waited": "Waiting for your answer",
         "clear": "Nothing left to start.", "after": "after", "everyone": "Everyone", "records": "Recent work records",
         "need": "Decisions", "ok": "Nothing blocked", "signal": "Signal", "focus": "Now", "on": "On track", "more": "+{n} more",
         "order": "Boards with decisions or blocked work come first", "close": "Close", "picture": "Picture", "about": "About the drafts:", "nowTag": "Now", "draftTag": "Draft", "history": "Evidence: earlier drafts and commits", "earlierDraft": "Earlier draft", "why": "Why we ask", "path": "How it got here", "sources": "Sources",
@@ -47,7 +47,7 @@ LABELS = {
         "blocked": "막힘", "parked": "보류", "done": "끝남", "decisions": "정해 주셔야 할 것",
         "none": "지금은 정해 주실 것이 없어요.", "look": "확인할 자료", "default": "답이 없으면", "detail": "자세히", "updated": "갱신",
         "all": "전체 보드", "drafts": "시안", "chosen": "선택된 시안", "archived": "보관된 시안", "nochosen": "아직 고른 시안이 없어요. .harness/drafts.json의 \"chosen\"에 폴더를 넣으면 여기에 보여요.", "project": "프로젝트", "waiting": "결정 대기", "empty": "아직 보드가 없어요.",
-        "list": "작업", "now": "지금 하는 일", "next": "다음 차례", "idle": "진행 중인 작업이 없어요.", "stalled": "멈춘 것 같음",
+        "list": "작업", "now": "지금 하는 일", "next": "다음 차례", "idle": "진행 중인 작업이 없어요.", "stalled": "멈춘 것 같음", "waited": "답을 기다리는 중",
         "clear": "남은 작업이 없어요.", "after": "다음", "everyone": "전체", "records": "최근 작업 기록",
         "need": "결정 필요", "ok": "막힌 것 없음", "signal": "상태", "focus": "지금", "on": "문제 없음", "more": "외 {n}개",
         "order": "정해 주실 것이나 막힌 일이 있는 보드가 위에 와요", "close": "닫기", "picture": "그림", "about": "시안 설명", "nowTag": "지금", "draftTag": "견본", "history": "예전 시안과 기록", "earlierDraft": "이전 시안", "why": "왜 물어보나요", "path": "지금까지 바뀐 과정", "sources": "자료",
@@ -352,9 +352,14 @@ def asked(value):
     if value is None:
         return 0
     try:
-        return int(datetime.strptime(value, "%Y-%m-%d").timestamp() * 1000)
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+            raise ValueError
+        since = int(datetime.strptime(value, "%Y-%m-%d").timestamp() * 1000)
     except (TypeError, ValueError):
         raise ValueError("decision asked must be a date like 2026-12-21") from None
+    if since > time.time() * 1000:
+        raise ValueError("decision asked must not be a day in the future")
+    return since
 
 
 def sources(value):
@@ -919,13 +924,13 @@ def days_since(since, now=None):
     return max(0, now - since) // DAY_MS
 
 
-def age_mark(since, words, now=None, limit=STALE_DAYS):
+def age_mark(since, words, now=None, limit=STALE_DAYS, label="stalled"):
     if not since:
         return ""
     days = days_since(since, now)
     shown = words["today"] if days < 1 else words["days"].format(n=days)
     return (f"<span class=\"age{' old' if days >= limit else ''}\" data-since=\"{int(since)}\" data-limit=\"{limit}\">"
-            f"{icon('clock', words['stalled'])}<span class=\"n\">{html.escape(shown)}</span></span>")
+            f"{icon('clock', words[label])}<span class=\"n\">{html.escape(shown)}</span></span>")
 
 
 def release_line(release, words):
@@ -942,23 +947,22 @@ def release_line(release, words):
             + "</div>")
 
 
-def open_decisions(board, now=None):
-    found = board["decisions"]
-    old = [item for item in found if item.get("since") and days_since(item["since"], now) >= DECISION_DAYS]
-    undated = [item for item in found if not item.get("since")]
-    return found, old, undated
-
-
-def decisions_note(board, now=None):
-    found, old, undated = open_decisions(board, now)
+def decisions_note(board, working=(), now=None):
+    own = board["decisions"]
+    found = own + list(working)
     if not found:
         return ""
+    old = [item for item in own if item.get("since") and days_since(item["since"], now) >= DECISION_DAYS]
+    undated = [item for item in own if not item.get("since")]
     names = "; ".join((item.get("title") or item["ask"])[:60] for item in found[:DECISIONS_NAMED])
     more = f"; +{len(found) - DECISIONS_NAMED}" if len(found) > DECISIONS_NAMED else ""
     note = (f" Open decisions on the board: {len(found)} ({names}{more}). When the user answers one, in chat too, "
             "set \"resolved\": true on it and keep their words in its default or history. "
             "A report that asks nothing is not a decision: put it in a task note. "
             "Give a new decision \"asked\": \"YYYY-MM-DD\".")
+    if working:
+        note += (f" {len(working)} of them are lines under \"Waiting for the user\" in WORKING.md: "
+                 "start a settled line with \"Decided\".")
     if old:
         note += f" Waiting {DECISION_DAYS} days or more: {len(old)}; check each is still open."
     if undated:
@@ -1166,7 +1170,7 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
             thumbs += (f"<details class=\"history\" id=\"history-{number}\"><summary>{esc(words['history'])}</summary>"
                        f"<ol>{steps}</ol></details>")
         thumbs = reason + thumbs
-        waited = age_mark(item.get("since", 0), words, limit=DECISION_DAYS)
+        waited = age_mark(item.get("since", 0), words, limit=DECISION_DAYS, label="waited")
         head = (f"<b>{esc(item['title'])}{waited}</b><p class=\"plain\">{esc(item['ask'])}</p>" if item.get("title")
                 else f"<b>{esc(item['ask'])}{waited}</b>")
         asks.append(f"<div class=\"decision\"><span class=\"n\">{number}</span>{head}"
@@ -2068,7 +2072,8 @@ def hook(event):
             note = (f" Marked doing for {STALE_DAYS} days or more: {listed}. Set each to done, parked, or blocked "
                     "if that is its real state, or keep it and say in its note what is still running.")
         try:
-            note += decisions_note(load(board_path))
+            shown = load(board_path)
+            note += decisions_note(shown, working_decisions(root) if shown["working_decisions"] else ())
         except (OSError, ValueError, KeyError, TypeError):
             pass
         return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": (
