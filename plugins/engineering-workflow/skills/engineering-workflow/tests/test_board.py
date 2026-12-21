@@ -1289,8 +1289,17 @@ class HookTests(Case):
         self.assertNotIn("Open decisions", said)
 
     def test_optional_decisions_are_folded_and_not_counted(self):
-        self.save([task("a")], decisions=[{"ask": "Going ahead with B", "optional": True},
+        long_ago = time.strftime("%Y-%m-%d", time.localtime(time.time() - 9 * 86400))
+        self.save([task("a")], decisions=[{"ask": "Going ahead with B", "optional": True, "asked": long_ago},
                                           {"ask": "Submit to the store?"}])
+        (self.root / "WORKING.md").write_text("## Waiting for the user\n\n- From the working file\n", encoding="utf-8")
+        content = board.publish(self.path, self.root).read_text(encoding="utf-8")
+        must, folded = content.split("<details class=\"fold aside\" id=\"optional\">", 1)
+        self.assertIn("<span class=\"n\">1</span><b>Submit to the store?", must)
+        self.assertIn("<span class=\"n\">2</span><b>From the working file", must)
+        self.assertIn("<span class=\"n\">3</span><b>Going ahead with B</b>", folded)
+        self.assertNotIn("data-since", folded.split("</details>", 1)[0])
+        (self.root / "WORKING.md").unlink()
         content = self.page()
         must, folded = content.split("<details class=\"fold aside\" id=\"optional\">", 1)
         self.assertIn("Submit to the store?", must)

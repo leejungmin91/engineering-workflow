@@ -1182,7 +1182,7 @@ def render(board, root, stamp, refresh=5, at=0, tabs=None):
             thumbs += (f"<details class=\"history\" id=\"history-{number}\"><summary>{esc(words['history'])}</summary>"
                        f"<ol>{steps}</ol></details>")
         thumbs = reason + thumbs
-        waited = age_mark(item.get("since", 0), words, limit=DECISION_DAYS, label="waited")
+        waited = "" if item.get("optional") else age_mark(item.get("since", 0), words, limit=DECISION_DAYS, label="waited")
         head = (f"<b>{esc(item['title'])}{waited}</b><p class=\"plain\">{esc(item['ask'])}</p>" if item.get("title")
                 else f"<b>{esc(item['ask'])}{waited}</b>")
         (aside if item.get("optional") else asks).append(
