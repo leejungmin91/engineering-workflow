@@ -9,6 +9,7 @@ import urllib.request
 
 SECONDS = 2.5
 THRESHOLD = 0.5
+OTHER_THRESHOLD = 0.75
 TEXT = 300
 MAX_PICKS = 6
 MARKUP = re.compile(r"[`<>#*\[\]{}|\"]")
@@ -59,13 +60,14 @@ def request_body(task):
             "state": "A user wrote this request to a coding assistant:\n" + str(task["prompt"]), "questions": questions}
 
 
-def choose(task, answers, threshold):
+def choose(task, answers, threshold, other):
     limit = int(number(task.get("limit"), 3, 1, MAX_PICKS))
     scored = []
     for index, item in enumerate(task["candidates"]):
         answer = answers.get(f"c{index}") if isinstance(answers, dict) else None
         value = answer.get("noul") if isinstance(answer, dict) else None
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= threshold:
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= (
+                max(threshold, other) if item.get("other") is True else threshold):
             scored.append((-value, index, item["id"]))
     return [key for _, _, key in sorted(scored)[:limit]]
 
@@ -88,7 +90,8 @@ def main():
         answers = reply.get("answers") if isinstance(reply, dict) else None
         if not isinstance(answers, dict):
             raise ValueError("reply has no answers")
-        chosen = choose(task, answers, threshold)
+        other = number(os.environ.get("HARNESS_JEV_OTHER_THRESHOLD"), OTHER_THRESHOLD, 0.0, 1.0)
+        chosen = choose(task, answers, threshold, other)
     except Exception as error:
         print(f"jev judge failed: {type(error).__name__}", file=sys.stderr)
         return 1

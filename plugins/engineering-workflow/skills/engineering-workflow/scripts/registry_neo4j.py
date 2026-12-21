@@ -328,6 +328,12 @@ def app_at(store, folder):
     return max(rows, key=lambda row: len(row["path"]))["id"] if rows else None
 
 
+def owners(store, ids):
+    rows = store.run(f"UNWIND $ids AS id MATCH (x:{store.node} {{id: id}})-[:IN]->(a:{store.node}:App) "
+                     "RETURN x.id AS id, collect(DISTINCT a.id) AS apps", ids=ids)
+    return {row["id"]: set(row["apps"]) for row in rows}
+
+
 def within(store, app_id, ids):
     n = store.node
     rows = store.run(

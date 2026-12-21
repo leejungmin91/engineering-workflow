@@ -73,6 +73,20 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(json.loads(self.judge(HARNESS_JEV_THRESHOLD="0.92").stdout), ["skill:design"])
         self.assertEqual(json.loads(self.judge({**TASK, "limit": 5}).stdout), ["skill:design", "skill:banner", "rule:keep-going"])
 
+    def test_a_record_or_note_of_another_app_needs_a_clearer_yes(self):
+        task = {**TASK, "limit": 5, "candidates": [dict(item) for item in TASK["candidates"]]}
+        task["candidates"][0]["other"] = True
+        task["candidates"][2]["other"] = True
+        self.assertEqual(json.loads(self.judge(task).stdout), ["skill:design", "skill:banner"])
+        Handler.reply["answers"]["c0"]["noul"] = 0.74
+        self.assertEqual(json.loads(self.judge(task).stdout), ["skill:design"])
+        self.assertEqual(json.loads(self.judge(task, HARNESS_JEV_OTHER_THRESHOLD="0.6").stdout), ["skill:design", "skill:banner"])
+        self.assertEqual(json.loads(self.judge(task, HARNESS_JEV_OTHER_THRESHOLD="0.1").stdout),
+                         ["skill:design", "skill:banner", "rule:keep-going"])
+        task["candidates"][3]["other"] = "yes"
+        Handler.reply["answers"]["c3"]["noul"] = 0.6
+        self.assertEqual(json.loads(self.judge(task).stdout), ["skill:design"])
+
     def test_request_has_one_yes_no_question_per_candidate_and_the_key_in_the_header(self):
         self.judge()
         path, auth, body = Handler.seen[0]

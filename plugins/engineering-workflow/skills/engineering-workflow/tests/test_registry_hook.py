@@ -111,13 +111,50 @@ class OfflineTests(unittest.TestCase):
         talks = [row("talk:other/t1", 10.0), row("talk:shop/t2", 7.0)]
         with mock.patch.object(graph, "find", side_effect=[[row("skill:s", 9.0)], records, [], talks]), \
                 mock.patch.object(graph, "app_at", return_value="app:shop"), \
+                mock.patch.object(graph, "owners", return_value={}) as owners, \
                 mock.patch.object(graph, "within", side_effect=lambda store, app, ids: set(ids)):
             named, scored = hook.candidates(store, "some prompt", "/shop")
+        self.assertEqual(owners.call_args.args[1], ["record:other/r1", "record:shop/r2", "talk:other/t1", "talk:shop/t2"])
         self.assertEqual([(item["id"], item["score"]) for item in scored],
                          [("record:shop/r2", 12.0), ("talk:shop/t2", 10.5), ("record:other/r1", 10.0),
                           ("talk:other/t1", 10.0), ("skill:s", 9.0)])
         self.assertFalse(hook.own_app(row("record:shopping/r", 1.0), "app:shop"))
         self.assertFalse(hook.own_app(row("skill:shop/x", 1.0), "app:shop"))
+        self.assertEqual({item["id"] for item in scored if item["other"]}, {"record:other/r1", "talk:other/t1"})
+
+    def test_the_judge_is_told_which_records_and_notes_belong_to_another_app(self):
+        scored = [row("record:other/r1", 9.0), row("record:shop/r2", 8.0), row("skill:s", 7.0)]
+        scored[0]["other"] = True
+        scored[1]["other"] = False
+        seen = Path(self.tmp.name) / "seen.json"
+        picker = Path(self.tmp.name) / "judge.py"
+        picker.write_text("import json, sys\ndata = json.load(sys.stdin)\n"
+                          f"open({str(seen)!r}, 'w').write(json.dumps(data['candidates']))\nprint('[]')\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"HARNESS_REGISTRY_JUDGE": f'"{sys.executable}" "{picker}"'}):
+            self.assertIsNone(self.answer("which record fits", scored=scored))
+        self.assertEqual([(item["id"], item["other"]) for item in json.loads(seen.read_text(encoding="utf-8"))],
+                         [("record:other/r1", True), ("record:shop/r2", False), ("skill:s", False)])
+
+    def test_the_app_a_record_is_filed_under_decides_whose_it_is_not_its_folder(self):
+        store = mock.Mock()
+        records = [row("record:shop/r1", 10.0), row("record:game/r2", 9.0), row("record:game/r3", 8.0)]
+        filed = {"record:shop/r1": {"app:game"}, "record:game/r2": {"app:shop", "app:game"}}
+        with mock.patch.object(graph, "find", side_effect=[[], records, [], []]), \
+                mock.patch.object(graph, "app_at", return_value="app:shop"), \
+                mock.patch.object(graph, "owners", return_value=filed):
+            named, scored = hook.candidates(store, "some prompt", "/shop")
+        self.assertEqual({item["id"]: item["other"] for item in scored},
+                         {"record:shop/r1": True, "record:game/r2": False, "record:game/r3": True})
+
+    def test_outside_an_app_no_record_counts_as_another_apps(self):
+        store = mock.Mock()
+        with mock.patch.object(graph, "find", side_effect=[[], [row("record:other/r1", 10.0)], [], []]), \
+                mock.patch.object(graph, "app_at", return_value=None), \
+                mock.patch.object(graph, "owners") as owners, \
+                mock.patch.object(graph, "shared", return_value=set()):
+            named, scored = hook.candidates(store, "some prompt", "/elsewhere")
+        self.assertEqual([item["other"] for item in scored], [False])
+        self.assertFalse(owners.called)
 
     def test_no_config_means_no_connection_and_no_output(self):
         self.config.unlink()
@@ -326,6 +363,11 @@ class LiveTests(unittest.TestCase):
             self.assertNotIn("skill:store-release", json.dumps(other))
         self.assertEqual(graph.app_at(self.store, str(self.fixture.shop / "a" / "b")), "app:shop")
         self.assertIsNone(graph.app_at(self.store, self.fixture.tmp.name))
+        filed = [key for key in graph.owners(self.store, [row["id"] for row in self.store.run(
+            f"MATCH (r:{self.store.node}:Record) RETURN r.id AS id")]).items()]
+        self.assertTrue(filed)
+        self.assertTrue(all(apps and all(app.startswith("app:") for app in apps) for _, apps in filed))
+        self.assertEqual(graph.owners(self.store, ["skill:flow", "record:none/none"]), {})
         self.assertEqual(graph.within(self.store, "app:game", ["skill:store-release", "skill:flow", "rule:commits"]),
                          {"skill:flow", "rule:commits"})
         self.assertEqual(graph.shared(self.store, ["skill:store-release", "skill:flow", "rule:commits", "rule:keep-going"]),

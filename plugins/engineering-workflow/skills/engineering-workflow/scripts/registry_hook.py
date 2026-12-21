@@ -62,9 +62,13 @@ def candidates(store, prompt, folder=None):
         found.extend(graph.find(store, words, kind, FETCH))
     found = [row for row in found if isinstance(row.get("id"), str) and SAFE_ID.fullmatch(row["id"])]
     app = graph.app_at(store, folder) if folder else None
+    kept = [row["id"] for row in found if row["type"] in ("record", "talk")]
+    owned = graph.owners(store, kept) if app and kept else {}
     for row in found:
         if row["score"] is not None and own_app(row, app):
             row["score"] = round(row["score"] * SAME_APP, 2)
+        row["other"] = bool(app) and row["type"] in ("record", "talk") and (
+            app not in owned[row["id"]] if owned.get(row["id"]) else not own_app(row, app))
     scoped = [row["id"] for row in found if row["type"] in SCOPED]
     if scoped:
         allowed = graph.within(store, app, scoped) if app else graph.shared(store, scoped)
@@ -122,7 +126,8 @@ def outside_judge(command, prompt, named, scored, seconds):
     if not offered:
         return named[:LIMIT]
     payload = json.dumps({"prompt": prompt[:MAX_PROMPT], "limit": LIMIT, "candidates": [
-        {"id": row["id"], "type": row["type"], "name": row["name"], "text": row.get("text") or ""} for row in offered]})
+        {"id": row["id"], "type": row["type"], "name": row["name"], "text": row.get("text") or "",
+         "other": bool(row.get("other"))} for row in offered]})
     chosen = json.loads(run_judge(command, payload, seconds))
     if not isinstance(chosen, list):
         raise ValueError("judge gave no list")

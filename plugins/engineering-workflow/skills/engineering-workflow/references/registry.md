@@ -96,6 +96,7 @@ This sends data off the machine on every prompt that has candidates: the prompt,
 | --- | --- |
 | `TYPESAFE_API_KEY` | macOS keychain item with service `harness-jev` and account `typesafe` |
 | `HARNESS_JEV_THRESHOLD` | `0.5`, a number from 0 to 1 |
+| `HARNESS_JEV_OTHER_THRESHOLD` | `0.75`, a number from 0 to 1, never below the ordinary threshold. Applies to a work record or conversation note filed under another app than the one the prompt was sent from |
 | `HARNESS_JEV_MODEL` | `jev-latest` |
 | `TYPESAFE_BASE_URL` | `https://api.typesafe.ai`. Must be `https`, or `http` on this machine |
 
