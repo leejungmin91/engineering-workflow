@@ -5,7 +5,7 @@ description: "Use for harness engineering, verification loop design, task depend
 
 # Engineering Workflow
 
-Use project instructions, established tools, and the permissions already granted. For small changes, state the goal and run the affected check; the review, proof, and record rules below are for larger work. Explain results in the user's language and challenge assumptions when you have a better option or contrary evidence.
+Use project instructions, established tools, and the permissions already granted. For small changes, state the goal and run the affected check; the proof and record rules below are for larger work. A small change to code that runs still gets an independent cross-review: in a blind test (2026-12-22) the reviewed changes handled wrong input and the unreviewed ones did not. Explain results in the user's language and challenge assumptions when you have a better option or contrary evidence.
 
 ## Discover skills and choose a model
 
