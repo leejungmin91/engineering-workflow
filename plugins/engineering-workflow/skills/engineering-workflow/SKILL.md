@@ -5,7 +5,7 @@ description: "Use for harness engineering, verification loop design, task depend
 
 # Engineering Workflow
 
-Use project instructions, established tools, and the permissions already granted. For small changes, state the goal and run the affected check; the proof and record rules below are for larger work. A small change needs no cross-review and no defences beyond the request and the project's stated rules; report a defect you notice outside the request instead of fixing it. In a 72-run test (2026-12-22) the full rules cost 2.3 times as much on small changes and what they prevented was rare or cosmetic. Explain results in the user's language and challenge assumptions when you have a better option or contrary evidence.
+Use project instructions, established tools, and the permissions already granted. For small changes, state the goal and run the affected check; the proof and record rules below are for larger work. A small change needs no cross-review; make it meet the project's stated rules and report a defect you notice outside the request. In a 72-run test (2026-12-22) the full rules cost 2.3 times as much on small changes and what they prevented was rare or cosmetic. Explain results in the user's language and challenge assumptions when you have a better option or contrary evidence.
 
 ## Discover skills and choose a model
 
