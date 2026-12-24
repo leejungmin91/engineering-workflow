@@ -61,7 +61,7 @@ Use project instructions, established tools, and the permissions already granted
 
 - Record the clue, focused change, and recheck result after each failure. Default to at most two repair attempts for the same issue, stopping sooner when the same failure offers no new evidence. Continue independent work.
 - Review the final diff for changes to shared contracts, data, permissions, or deployments. Use the [cross-review guide](references/cross-review.md) when the user requests independent review or those areas change. Prefer a different tool, with a fresh session on the strongest available model as the fallback.
-- In multi-session work, every commit that changes code that runs (product code, checks whose numbers drive decisions, hooks, tools) gets the planner's review and an independent cross-review. Do not skip it to save quota. Commits that change only images, assets, docs, or non-code data need neither.
+- In multi-session work, every commit that changes code that runs (product code, checks whose numbers drive decisions, hooks, tools), except a small change, gets the planner's review and an independent cross-review. Do not skip it to save quota. Commits that change only images, assets, docs, or non-code data need neither.
 - Have reviewers inspect the change and verification evidence read-only. Confirm each finding, apply warranted changes, and rerun affected checks. Record required review as unverified when no independent reviewer is available.
 
 ## Completion and handoff

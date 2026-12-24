@@ -6,8 +6,10 @@ have the old text.
 
 ## Workflow
 
-Use the engineering-workflow skill for code, configuration, and technical documentation changes. Run the checks
-the change needs, and state in the commit message which ran and which were left out.
+Use the engineering-workflow skill for code, configuration, and technical documentation changes, except a small
+change: one that stays within a few files, touches no saved data, schema, shared state, hook, or release, and
+finishes in one session. Do a small change directly and run the tests that cover it. Run the checks the change
+needs, and state in the commit message which ran and which were left out.
 
 ## Progress board
 
