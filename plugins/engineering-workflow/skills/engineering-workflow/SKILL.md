@@ -22,6 +22,7 @@ Use project instructions, established tools, and the permissions already granted
 ## Keep going through the work list
 
 - Do not stop to ask whether to continue, including at the end of a batch. Project rules that set a batch size or a stop still apply.
+- The board is the work list. Take the next open task of your role whose prerequisites are done without waiting to be told which, and go on until none is left. A request or a starting note that names the first tasks says where to start, not where to stop.
 - Park a decision only the user can make. Record what is asked, the picture or file to look at, and the default in use meanwhile on a "Waiting for the user" list in the project's working file or the report, then take the next item.
 - When everything left depends on a parked decision, proceed on the recommended default and say so. Keep the default easy to reverse.
 - End a reply with the parked decisions and their defaults. Do not end with a question that blocks work.
