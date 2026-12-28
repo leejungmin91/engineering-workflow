@@ -23,8 +23,10 @@ FIND_DAYS = 3
 FIND_LIMIT = 3
 TYPING = re.compile(r"\btmux\b.*?\b(send-keys|send|paste-buffer|pasteb)\b|\bherdr\b.*?\bsend-(text|keys)\b"
                     r"|\bosascript\b.*?\b(keystroke|key code)\b|\bscreen\b.*?\bstuff\b", re.S)
-PANE_TOOLS = re.compile(r"(?:^|[;&|(\n`{\"'])\s*(?:(?:then|do|else|sudo|env|command|exec|xargs|nohup|time|[A-Za-z_]\w*=\S*)\s+)*"
-                        r"(?:[^\s;|&()'\"]*/)?(?:tmux|herdr|osascript|screen)(?=\s|$|['\";|&)])")
+PANE_TOOLS = re.compile(r"\b(tmux|herdr|osascript|screen)\b")
+ANSI_OPENER = re.compile(r"\$(?=')")
+ANSI_NAMED = re.compile(r"\\[abeEfnrtv]")
+ANSI_CODE = re.compile(r"\\[xuUc0-7]")
 WRITES = re.compile(r"(<>|>&\s*[^\d\s-]|(?<![<>=!])\d*>{1,2}\|?(?![=>&])(?!\s*/dev/null\b)|write_text|write_bytes|\.write\(|"
                     r"\bos\.(replace|rename|remove|unlink|truncate)|\bshutil\.|\bunlink\b|\btee\b|\bsed\s+-i|\bperl\s+-[a-z]*i|\bmv\b|\bcp\b|\brm\b|\btruncate\b|\bdd\b|\bln\b|"
                     r"\binstall\b|\brsync\b|open\([^)]*['\"][rwax]?\+?[wax+])")
@@ -182,9 +184,10 @@ def unquoted(command):
 
 
 def types_into_a_pane(command):
-    if TYPING.search(command) or TYPING.search(unquoted(command)):
+    spaced = ANSI_NAMED.sub(" ", ANSI_OPENER.sub("", command)) if "$'" in command else command
+    if any(TYPING.search(text) for text in (command, unquoted(command), spaced, unquoted(spaced))):
         return True
-    return "$'" in command and bool(PANE_TOOLS.search(command))
+    return "$'" in command and bool(ANSI_CODE.search(command)) and bool(PANE_TOOLS.search(command))
 
 
 def guarded(path):

@@ -221,8 +221,23 @@ class GuardTests(unittest.TestCase):
     def test_a_pane_tool_word_beside_ansi_quoting_is_not_typing(self):
         for command in ("git commit -m $'Fix the info screen\\n\\nMore'", "grep -n $'\\t' lib/screen.dart docs/tmux.md",
                         "printf $'a\\n' | grep -c screen", "ls ./screen-shots $'a b'",
-                        "python3 check.py --name $'x' --view screen", "echo $'one' && cat notes/osascript.md"):
+                        "python3 check.py --name $'x' --view screen", "echo $'one' && cat notes/osascript.md",
+                        "git commit -m $'screen layout fixes'", "printf '%s\\n' \"screen\" $'ok'",
+                        "printf '%s\\n' 'tm$\"ux\" send-keys'", "tmux list-sessions -F 's$\"end-keys\"'",
+                        "tmux list-sessions -F $'#{session_name}\\t#{session_windows}'", "\n" * 4000 + "printf $'ok'"):
             self.assertIsNone(self.deny("Bash", command=command), command)
+        for command in ("env -u TMUX tmux $'\\x73end-keys' -t p y Enter", "printf 'y\\n' | xargs -I{} tmux $'\\x73end-keys' -t p {}",
+                        "if tmux $'\\x73end-keys' -t p y Enter; then :; fi", "! tmux $'\\x73end-keys' -t p y",
+                        "A=$(printf x) tmux $'\\x73end-keys' -t p y", "\\tmux $'\\x73end-keys' -t p y",
+                        "2>/dev/null tmux $'\\x73end-keys' -t p y", "tmux</dev/null $'\\x73end-keys' -t p y",
+                        "tmux $'\\163end-keys' -t p y", "tmux $'\\u0073end-keys' -t p y", "tmux $'s'$'end-keys' -t p y",
+                        "tmux $'send\\x2dkeys' -t p y", "screen -S b -X $'st\\x75ff' go", "tmux $'\\x73end-keys -t p y",
+                        "printf '%s\\n' \"$'\"; tmux $'\\x73end-keys' -t p y Enter", "tmux $'se\\0x'nd-keys -t p y Enter",
+                        "tmux $'\\x73e\\c`junk'nd-keys -t p y Enter", "tmux $'se\\c@x'nd-keys -t p y",
+                        "tmux $'se'$'nd-keys' -t p y", "tmux $'se'\"nd-keys\" -t p y", "tmux $\"send\"-keys -t p y",
+                        "bash -c $'tmux\\tsend-keys -t p y Enter'", "bash -c $'tmux\\nsend-keys -t p y'",
+                        "bash -c $'screen -S b -X\\tstuff go'", "sh -c $'osascript -e \\'tell app \"System Events\" to\\tkeystroke \"y\"\\''"):
+            self.assertTrue(self.deny("Bash", command=command), command)
         for command in ("x=1 tmux $'\\x73end-keys' -t p y", "sudo env A=1 tmux $'\\x73end-keys' -t p y",
                         "if true; then screen -S b -X $'\\x73tuff' go; fi", "echo \"$(tmux $'\\x73end-keys' -t p y)\"",
                         "bash <<'EOF'\ntmux $'\\x73end-keys' -t p y\nEOF", "/opt/homebrew/bin/tmux $'\\x73end' -t p y",
