@@ -218,6 +218,18 @@ class GuardTests(unittest.TestCase):
                         'tmux "send"-keys -t p y', "tmux $'\\x73end-keys' -t planner y Enter"):
             self.assertTrue(self.deny("Bash", command=command), command)
 
+    def test_a_pane_tool_word_beside_ansi_quoting_is_not_typing(self):
+        for command in ("git commit -m $'Fix the info screen\\n\\nMore'", "grep -n $'\\t' lib/screen.dart docs/tmux.md",
+                        "printf $'a\\n' | grep -c screen", "ls ./screen-shots $'a b'",
+                        "python3 check.py --name $'x' --view screen", "echo $'one' && cat notes/osascript.md"):
+            self.assertIsNone(self.deny("Bash", command=command), command)
+        for command in ("x=1 tmux $'\\x73end-keys' -t p y", "sudo env A=1 tmux $'\\x73end-keys' -t p y",
+                        "if true; then screen -S b -X $'\\x73tuff' go; fi", "echo \"$(tmux $'\\x73end-keys' -t p y)\"",
+                        "bash <<'EOF'\ntmux $'\\x73end-keys' -t p y\nEOF", "/opt/homebrew/bin/tmux $'\\x73end' -t p y",
+                        "bash -c $'tmux \\x73end-keys -t p y'", "ls | xargs herdr pane $'\\x73end-text' w1:p2",
+                        "true && osascript -e $'tell application \"System Events\" to key\\x73troke \"y\"'"):
+            self.assertTrue(self.deny("Bash", command=command), command)
+
     def test_hook_prints_a_denial_only_when_needed(self):
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
