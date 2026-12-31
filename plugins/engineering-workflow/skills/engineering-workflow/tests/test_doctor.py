@@ -131,6 +131,37 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(doctor.behind((0, 5, 99), (0, 6, 0)))
         self.assertFalse(doctor.behind((0, 6, 59), (0, 6, 59)))
 
+    def test_a_project_on_hold_is_not_named_for_its_old_plugin(self):
+        (self.claude / "plugins").mkdir()
+        (self.claude / "plugins" / "installed_plugins.json").write_text(json.dumps({"plugins": {
+            "engineering-workflow@engineering-workflow": [
+                {"scope": "user", "version": "0.6.59"},
+                {"scope": "project", "version": "0.6.6", "projectPath": str(self.app)}]}}))
+        board = self.app / ".harness" / "board.json"
+        board.parent.mkdir(parents=True, exist_ok=True)
+        named = [({"stage": "active"}, True), ({"stage": "released", "later": True}, True), ({}, True),
+                 ({"later": "yes"}, True), ({"stage": None, "later": True}, True), ({"stage": "hold"}, False), ({"later": True}, False),
+                 ({"stage": "odd", "later": True}, True), ({"stage": "hold", "later": False}, False)]
+        for head, expected in named:
+            board.write_text(json.dumps({"title": "game", **head, "tasks": []}))
+            self.assertEqual(bool(doctor.check_plugins()), expected, head)
+        for text in ("not json", "[1]"):
+            board.write_text(text)
+            self.assertEqual(len(doctor.check_plugins()), 1, text)
+        board.unlink()
+        self.assertEqual(len(doctor.check_plugins()), 1)
+        board.write_text(json.dumps({"stage": "hold"}))
+        other = self.root / "work" / "demo"
+        other.mkdir(parents=True)
+        installed = self.claude / "plugins" / "installed_plugins.json"
+        rows = json.loads(installed.read_text())
+        rows["plugins"]["engineering-workflow@engineering-workflow"].append(
+            {"scope": "project", "version": "0.6.7", "projectPath": str(other)})
+        installed.write_text(json.dumps(rows))
+        found = doctor.check_plugins()
+        self.assertEqual([item["names"] for item in found], ["demo 0.6.7"])
+        self.assertTrue(found[0]["text"].endswith(": demo 0.6.7."))
+
     def test_the_hook_runs_once_a_day_and_posts_the_board_file_and_notices(self):
         (self.root / "work" / "other" / ".harness").mkdir(parents=True)
         self.assertEqual([item["key"] for item in doctor.hook(NOW)], ["registry-apps"])

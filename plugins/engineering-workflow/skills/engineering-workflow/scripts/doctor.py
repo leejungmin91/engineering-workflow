@@ -208,6 +208,16 @@ def behind(pinned, newest):
     return newest[-1] - pinned[-1] >= PIN_GAP
 
 
+def on_hold(place):
+    try:
+        board = json.loads((Path(place) / ".harness" / "board.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(board, dict):
+        return False
+    return board.get("stage") == "hold" or ("stage" not in board and board.get("later") is True)
+
+
 def check_plugins():
     old = []
     for base in config_dirs():
@@ -223,7 +233,8 @@ def check_plugins():
             newest = max((version_key(row["version"]) for row in rows), default=None)
             for row in rows:
                 place = row.get("projectPath")
-                if isinstance(place, str) and Path(place).is_dir() and behind(version_key(row["version"]), newest):
+                if (isinstance(place, str) and Path(place).is_dir() and behind(version_key(row["version"]), newest)
+                        and not on_hold(place)):
                     old.append(f"{Path(place).name} {row['version']}")
     if not old:
         return []
