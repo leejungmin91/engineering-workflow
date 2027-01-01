@@ -1,7 +1,8 @@
 # Compare copy with real apps
 
-A rule list says what to avoid; real apps show what reads naturally. Before rewriting copy the user called awkward,
-or before a screen's copy is final, put it next to how well-known apps say the same thing.
+A rule list says what to avoid; real apps show what reads naturally. Before writing copy for a moment the
+project has not looked up yet (sections 1 and 2), and before rewriting copy the user called awkward (all sections),
+put it next to how well-known apps say the same thing.
 
 ## 1. List the moments
 

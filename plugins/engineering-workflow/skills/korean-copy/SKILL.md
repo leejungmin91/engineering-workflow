@@ -19,7 +19,11 @@ read, and the list below says what to look for.
 2. If the app has no style sheet, read 20 or more existing strings, write down the speech level and the terms they
    already use, and create the sheet from that. Ask the user only about a real conflict, such as two speech levels
    in equal use.
-3. Write Korean directly from what the screen has to say. Do not write English first and translate it.
+3. Look before you write (user, 2026-12-31): for a moment the style sheet and the project's recorded comparisons do
+   not cover yet, first collect how similar apps and well-known Korean apps word that moment
+   ([references/compare.md](references/compare.md), sections 1 and 2), and record what you found where the project
+   keeps its copy notes so the lookup is not repeated. Name the apps you checked in the report.
+4. Write Korean directly from what the screen has to say. Do not write English first and translate it.
 
 ## Form by role
 
@@ -97,9 +101,9 @@ formal ending is normal Korean, not an AI tell.
 
 ## Compare with real apps
 
-When the user calls copy awkward or "AI 같다", or before a screen's copy is final, follow
-[references/compare.md](references/compare.md): collect how well-known apps word the same moments, and show the
-current text, theirs, and the proposed text side by side before changing the strings.
+The lookup comes before writing (see "Before writing"). When the user calls existing copy awkward or "AI 같다", follow
+[references/compare.md](references/compare.md) in full: collect how well-known apps word the same moments, and show
+the current text, theirs, and the proposed text side by side before changing the strings.
 
 ## When the user corrects a wording
 
